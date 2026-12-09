@@ -204,29 +204,36 @@ IndicatorSnapshot evaluateAISignal(
     sellScore += 10;
   }
 
-  if (rsi14 >= 42 && rsi14 <= 68) {
+  if (rsi14 >= 50 && rsi14 <= 70) {
     buyScore += 20;
     buyReasons.add('RSI(14) at ${rsi14.toStringAsFixed(1)} bullish momentum');
   } else if (rsi14 <= 34) {
-    buyScore += 15;
+    buyScore += 16;
     buyReasons.add('RSI(14) oversold bounce zone (${rsi14.toStringAsFixed(1)})');
   }
 
-  if (rsi14 <= 58 && rsi14 >= 32) {
+  if (rsi14 < 50 && rsi14 >= 30) {
     sellScore += 20;
     sellReasons.add('RSI(14) at ${rsi14.toStringAsFixed(1)} bearish continuation');
   } else if (rsi14 >= 68) {
-    sellScore += 15;
+    sellScore += 16;
     sellReasons.add('RSI(14) overbought rejection zone (${rsi14.toStringAsFixed(1)})');
   }
 
-  if (macdLine > macdSignal || macdHist > prevMacdHist) {
-    buyScore += 20;
+  if (macdLine > macdSignal && macdHist >= prevMacdHist) {
+    buyScore += 22;
     buyReasons.add('MACD bullish momentum rising');
+  } else if (macdLine > macdSignal || macdHist > prevMacdHist) {
+    buyScore += 14;
+    buyReasons.add('MACD bullish bias');
   }
-  if (macdLine < macdSignal || macdHist < prevMacdHist) {
-    sellScore += 20;
+
+  if (macdLine < macdSignal && macdHist <= prevMacdHist) {
+    sellScore += 22;
     sellReasons.add('MACD bearish momentum falling');
+  } else if (macdLine < macdSignal || macdHist < prevMacdHist) {
+    sellScore += 14;
+    sellReasons.add('MACD bearish bias');
   }
 
   final distToRes = (sr.nearestResistance - price).abs();

@@ -625,24 +625,30 @@ class MarketAndTradingEngine {
         userId
       );
 
-      // AI Auto-Trading Execution Cycle (runs actively when enabled & safe)
+      // AI Auto-Trading Execution Cycle (opens across all pairs with clean setups up to max_open_trades)
       if (
         (this.tickCounter % 3 === 0 || (this.tickCounter === 2 && openPositions.length === 0)) &&
         settings.auto_trading_enabled &&
         !settings.emergency_stop_active
       ) {
-        const activeSignals = [
-          ...this.getAllSignals('15M'),
-          ...this.getAllSignals('5M'),
-        ]
-          .filter((s) => s.signal !== 'HOLD' && s.confidence >= 60 && !s.marketDanger)
-          .sort((a, b) => b.confidence - a.confidence);
+        const bestBySymbol = new Map<TradingSymbol, IndicatorSnapshot>();
+        for (const tf of ['15M', '5M', '30M'] as Timeframe[]) {
+          for (const sig of this.getAllSignals(tf)) {
+            if (sig.signal === 'HOLD' || sig.confidence < 60 || sig.marketDanger) continue;
+            const prev = bestBySymbol.get(sig.symbol);
+            if (!prev || sig.confidence > prev.confidence) {
+              bestBySymbol.set(sig.symbol, sig);
+            }
+          }
+        }
+
+        const activeSignals = Array.from(bestBySymbol.values()).sort(
+          (a, b) => b.confidence - a.confidence
+        );
+        const openSymbols = new Set<string>(openPositions.map((p) => p.symbol));
 
         for (const sig of activeSignals) {
-          const alreadyOpenSame = openPositions.some(
-            (p) => p.symbol === sig.symbol && p.side === sig.signal
-          );
-          if (alreadyOpenSame) continue;
+          if (openSymbols.has(sig.symbol)) continue;
 
           const res = this.openTrade({
             userId,
@@ -655,7 +661,11 @@ class MarketAndTradingEngine {
             reasons: sig.reasons,
             source: 'AI_ENGINE',
           });
-          if (res.ok) break; // Max 1 new automated entry per evaluation cycle
+          if (res.ok) {
+            openSymbols.add(sig.symbol);
+          } else {
+            break; // Stop only when risk/max-position limit is reached
+          }
         }
       }
     }

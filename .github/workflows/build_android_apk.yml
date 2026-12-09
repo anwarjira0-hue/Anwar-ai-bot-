@@ -51,6 +51,26 @@ jobs:
           if [ -f "android/settings.gradle.kts" ]; then
             sed -i -E 's/(id\("org\.jetbrains\.kotlin\.android"\) version ")[^"]+(")/\11.9.24\2/' android/settings.gradle.kts
           fi
+          if [ -f "assets/images/robot_logo.jpg" ] && [ -d "android/app/src/main/res" ]; then
+            python3 - <<'PY' || true
+          import os
+          try:
+              from PIL import Image
+          except ImportError:
+              os.system("python3 -m pip install -q pillow")
+              from PIL import Image
+          img = Image.open("assets/images/robot_logo.jpg").convert("RGBA")
+          sizes = {"mipmap-mdpi": 48, "mipmap-hdpi": 72, "mipmap-xhdpi": 96, "mipmap-xxhdpi": 144, "mipmap-xxxhdpi": 192}
+          for folder, px in sizes.items():
+              out_dir = os.path.join("android/app/src/main/res", folder)
+              if os.path.isdir(out_dir):
+                  resized = img.resize((px, px), Image.Resampling.LANCZOS)
+                  resized.save(os.path.join(out_dir, "ic_launcher.png"), "PNG")
+                  round_path = os.path.join(out_dir, "ic_launcher_round.png")
+                  if os.path.exists(round_path):
+                      resized.save(round_path, "PNG")
+          PY
+          fi
 
       - name: Install Flutter dependencies
         working-directory: flutter_app

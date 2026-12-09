@@ -404,27 +404,36 @@ class TradingController extends ChangeNotifier {
     }
     equity = double.parse((balance + floatingTotal).toStringAsFixed(2));
 
-    // AI auto-trading cycle (scans 15M and 5M EMA 9/21/50 + RSI + MACD setups actively)
+    // AI auto-trading cycle (scans 15M, 5M, and 30M across ALL pairs and enters every valid setup up to maxOpenTrades)
     if (isRegistered &&
         (_tickStep % 3 == 0 || (_tickStep == 2 && openPositions.isEmpty)) &&
         settings.autoTradingEnabled &&
         !settings.emergencyStopActive) {
-      final allSetups = <IndicatorSnapshot>[];
-      for (final s in kSymbolSpecs.keys) {
-        final s15 = _signals['$s:15M'];
-        final s5 = _signals['$s:5M'];
-        if (s15 != null) allSetups.add(s15);
-        if (s5 != null) allSetups.add(s5);
+      final bestBySymbol = <String, IndicatorSnapshot>{};
+      for (final tf in const ['15M', '5M', '30M']) {
+        for (final sym in kSymbolSpecs.keys) {
+          final sig = _signals['$sym:$tf'];
+          if (sig == null || sig.signal == 'HOLD' || sig.confidence < 60 || sig.marketDanger) {
+            continue;
+          }
+          final prev = bestBySymbol[sym];
+          if (prev == null || sig.confidence > prev.confidence) {
+            bestBySymbol[sym] = sig;
+          }
+        }
       }
-      final candidates = allSetups
-          .where((s) => s.signal != 'HOLD' && s.confidence >= 60 && !s.marketDanger)
-          .toList()
+
+      final candidates = bestBySymbol.values.toList()
         ..sort((a, b) => b.confidence.compareTo(a.confidence));
+      final openSymbols = openPositions.map((p) => p.symbol).toSet();
+
       for (final sig in candidates) {
-        final dup = openPositions.any((p) => p.symbol == sig.symbol && p.side == sig.signal);
-        if (!dup) {
-          final res = openTradeSync(sig.symbol, sig.signal, sig.timeframe);
-          if (res == null) break;
+        if (openSymbols.contains(sig.symbol)) continue;
+        final err = openTradeSync(sig.symbol, sig.signal, sig.timeframe);
+        if (err == null) {
+          openSymbols.add(sig.symbol);
+        } else {
+          break; // Stop only if max open trades or risk limit reached
         }
       }
     }

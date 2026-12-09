@@ -148,7 +148,7 @@ export function createUserWithDefaults(
   const userId = Number(res.lastInsertRowid);
 
   db.prepare(
-    'INSERT INTO bot_settings (user_id, updated_at) VALUES (?, ?)'
+    'INSERT INTO bot_settings (user_id, max_open_trades, updated_at) VALUES (?, 6, ?)'
   ).run(userId, now);
 
   const rawEaKey = `anwar_mt5_${crypto.randomBytes(20).toString('hex')}`;

@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS bot_settings (
   break_even_trigger_pips REAL NOT NULL DEFAULT 20.0,
   trailing_stop_enabled INTEGER NOT NULL DEFAULT 1,
   trailing_stop_pips REAL NOT NULL DEFAULT 18.0,
-  max_open_trades INTEGER NOT NULL DEFAULT 5 CHECK (max_open_trades >= 1 AND max_open_trades <= 10),
+  max_open_trades INTEGER NOT NULL DEFAULT 6 CHECK (max_open_trades >= 1 AND max_open_trades <= 10),
   max_daily_loss_usd REAL NOT NULL DEFAULT 300.0,
   max_drawdown_pct REAL NOT NULL DEFAULT 8.0,
   max_spread_points REAL NOT NULL DEFAULT 45.0,

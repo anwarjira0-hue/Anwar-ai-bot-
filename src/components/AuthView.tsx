@@ -95,9 +95,9 @@ export const AuthView: React.FC<AuthViewProps> = ({
       <div className="lg:col-span-5 p-6 rounded-2xl bg-[#0B1120] border border-slate-800/80 space-y-5">
         <div className="flex items-center gap-3">
           <img
-            src="/src/assets/images/anwar_gold_crown_logo_1796785315262.jpg"
-            alt="Anwar ai bot 🤖 Crown Logo"
-            className="w-12 h-12 rounded-xl object-cover border border-amber-500/40"
+            src="/src/assets/images/anwar_robot_logo_1796838702264.jpg"
+            alt="Anwar ai bot 🤖 Robot Logo"
+            className="w-12 h-12 rounded-xl object-cover border border-blue-500/40"
             referrerPolicy="no-referrer"
           />
           <div>

@@ -29,7 +29,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const isAutoOn = Boolean(settings.auto_trading_enabled) && !isEmergency;
 
   return (
-    <div className="space-y-6">
+    <div className="relative space-y-6">
+      {/* Robot Background Watermark */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 lg:left-60 z-0 overflow-hidden flex items-center justify-center"
+      >
+        <img
+          src="/src/assets/images/anwar_robot_bg_1796838701703.jpg"
+          alt=""
+          referrerPolicy="no-referrer"
+          className="w-full h-full object-cover opacity-25"
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#060A14]/70 via-[#060A14]/45 to-[#060A14]/85" />
+      </div>
+
+      <div className="relative z-10 space-y-6">
       {/* Emergency Banner if Stopped */}
       {isEmergency && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl bg-red-950/50 border border-red-500/40">
@@ -49,7 +64,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       {/* Primary KPI Strip (Balance, Equity, Today P&L, Total Profit, Win Rate, Bot Status) */}
       <section className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
-        <div className="p-4 rounded-xl bg-[#0B1120] border border-slate-800/80">
+        <div className="p-4 rounded-xl bg-[#0B1120]/85 backdrop-blur-sm border border-slate-800/80">
           <p className="text-xs text-slate-400">Account Balance</p>
           <p className="mt-1.5 text-xl font-semibold font-mono tabular-nums text-slate-50">
             ${metrics.balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -59,7 +74,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </p>
         </div>
 
-        <div className="p-4 rounded-xl bg-[#0B1120] border border-slate-800/80">
+        <div className="p-4 rounded-xl bg-[#0B1120]/85 backdrop-blur-sm border border-slate-800/80">
           <p className="text-xs text-slate-400">Account Equity</p>
           <p className="mt-1.5 text-xl font-semibold font-mono tabular-nums text-amber-300">
             ${metrics.equity.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -69,7 +84,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </p>
         </div>
 
-        <div className="p-4 rounded-xl bg-[#0B1120] border border-slate-800/80">
+        <div className="p-4 rounded-xl bg-[#0B1120]/85 backdrop-blur-sm border border-slate-800/80">
           <p className="text-xs text-slate-400">Today&apos;s Profit / Loss</p>
           <p
             className={`mt-1.5 text-xl font-semibold font-mono tabular-nums ${
@@ -81,7 +96,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <p className="mt-1 text-xs text-slate-500">Realized + Floating</p>
         </div>
 
-        <div className="p-4 rounded-xl bg-[#0B1120] border border-slate-800/80">
+        <div className="p-4 rounded-xl bg-[#0B1120]/85 backdrop-blur-sm border border-slate-800/80">
           <p className="text-xs text-slate-400">Total Profit</p>
           <p
             className={`mt-1.5 text-xl font-semibold font-mono tabular-nums ${
@@ -95,7 +110,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </p>
         </div>
 
-        <div className="p-4 rounded-xl bg-[#0B1120] border border-slate-800/80">
+        <div className="p-4 rounded-xl bg-[#0B1120]/85 backdrop-blur-sm border border-slate-800/80">
           <p className="text-xs text-slate-400">Measured Win Rate</p>
           <p className="mt-1.5 text-xl font-semibold font-mono tabular-nums text-blue-400">
             {metrics.winRate.toFixed(1)}%
@@ -103,7 +118,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <p className="mt-1 text-xs text-slate-500">From recorded trades</p>
         </div>
 
-        <div className="p-4 rounded-xl bg-[#0B1120] border border-slate-800/80 flex flex-col justify-between">
+        <div className="p-4 rounded-xl bg-[#0B1120]/85 backdrop-blur-sm border border-slate-800/80 flex flex-col justify-between">
           <div>
             <p className="text-xs text-slate-400">Active Trading Status</p>
             <p
@@ -136,7 +151,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {/* Main 2-Column Workspace: Open Positions + Live Market Prices & Spreads */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
         {/* Left: Open Positions (Max 10) */}
-        <div className="xl:col-span-7 rounded-xl bg-[#0B1120] border border-slate-800/80 flex flex-col">
+        <div className="xl:col-span-7 rounded-xl bg-[#0B1120]/85 backdrop-blur-sm border border-slate-800/80 flex flex-col">
           <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800/80">
             <div>
               <h2 className="text-base font-semibold text-slate-100">
@@ -259,7 +274,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         {/* Right: Current Market Prices & Spreads */}
-        <div className="xl:col-span-5 rounded-xl bg-[#0B1120] border border-slate-800/80 flex flex-col">
+        <div className="xl:col-span-5 rounded-xl bg-[#0B1120]/85 backdrop-blur-sm border border-slate-800/80 flex flex-col">
           <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800/80">
             <div>
               <h2 className="text-base font-semibold text-slate-100">Live Market Watch</h2>
@@ -314,7 +329,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       {/* Bottom 2-Column Section: AI Trading Signals + Live Execution Log */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-        <div className="xl:col-span-8 rounded-xl bg-[#0B1120] border border-slate-800/80">
+        <div className="xl:col-span-8 rounded-xl bg-[#0B1120]/85 backdrop-blur-sm border border-slate-800/80">
           <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800/80">
             <div>
               <h2 className="text-base font-semibold text-slate-100">AI Trading Signals (15M Multi-Confirmation)</h2>
@@ -394,7 +409,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         </div>
 
-        <div className="xl:col-span-4 rounded-xl bg-[#0B1120] border border-slate-800/80 flex flex-col">
+        <div className="xl:col-span-4 rounded-xl bg-[#0B1120]/85 backdrop-blur-sm border border-slate-800/80 flex flex-col">
           <div className="px-5 py-4 border-b border-slate-800/80">
             <h2 className="text-base font-semibold text-slate-100">Execution &amp; Risk Log</h2>
             <p className="text-xs text-slate-400 mt-0.5">Recent EA, AI engine, and risk guard events</p>
@@ -427,6 +442,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             )}
           </div>
         </div>
+      </div>
       </div>
     </div>
   );

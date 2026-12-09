@@ -165,16 +165,29 @@ class _MainTerminalShellState extends State<MainTerminalShell> {
     _showMessage(result ? 'EMERGENCY STOP active — all positions closed.' : 'EMERGENCY STOP active — new trades halted.', isError: true);
   }
 
+  Widget _robotLogoAvatar({double size = 28}) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: Image.asset(
+        'assets/images/robot_logo.jpg',
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => Icon(Icons.smart_toy, color: const Color(0xFF3B82F6), size: size * 0.8),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!_ready) {
       return Scaffold(
         appBar: AppBar(
-          title: const Row(
+          title: Row(
             children: [
-              Icon(Icons.workspace_premium, color: Color(0xFFD4AF37), size: 20),
-              SizedBox(width: 6),
-              Text('Anwar ai bot 🤖', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+              _robotLogoAvatar(size: 28),
+              const SizedBox(width: 8),
+              const Text('Anwar ai bot 🤖', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
             ],
           ),
         ),
@@ -204,11 +217,11 @@ class _MainTerminalShellState extends State<MainTerminalShell> {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Row(
+            Row(
               children: [
-                Icon(Icons.workspace_premium, color: Color(0xFFD4AF37), size: 20),
-                SizedBox(width: 6),
-                Text('Anwar ai bot 🤖', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                _robotLogoAvatar(size: 26),
+                const SizedBox(width: 8),
+                const Text('Anwar ai bot 🤖', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
               ],
             ),
             Text(
@@ -261,11 +274,11 @@ class _MainTerminalShellState extends State<MainTerminalShell> {
   Widget _buildAuthGateScreen() {
     return Scaffold(
       appBar: AppBar(
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.workspace_premium, color: Color(0xFFD4AF37), size: 22),
-            SizedBox(width: 8),
-            Text('Anwar ai bot 🤖', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            _robotLogoAvatar(size: 30),
+            const SizedBox(width: 8),
+            const Text('Anwar ai bot 🤖', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
           ],
         ),
       ),
@@ -278,19 +291,27 @@ class _MainTerminalShellState extends State<MainTerminalShell> {
               decoration: BoxDecoration(
                 color: const Color(0xFF0B1120),
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0x33D4AF37)),
+                border: Border.all(color: const Color(0x333B82F6)),
               ),
-              child: const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              child: Row(
                 children: [
-                  Text(
-                    'Create Trader Account',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFFD4AF37)),
-                  ),
-                  SizedBox(height: 6),
-                  Text(
-                    'Register or login to unlock live XAUUSD, BTCUSD & Forex AI automated trading (EMA 9 / 21 / 50 + Exness MT5 DEMO).',
-                    style: TextStyle(fontSize: 12, color: Colors.white70),
+                  _robotLogoAvatar(size: 52),
+                  const SizedBox(width: 14),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Create Trader Account',
+                          style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Color(0xFFD4AF37)),
+                        ),
+                        SizedBox(height: 5),
+                        Text(
+                          'Register or login to unlock live XAUUSD, BTCUSD & Forex AI automated trading (EMA 9 / 21 / 50 + Exness MT5 DEMO).',
+                          style: TextStyle(fontSize: 12, color: Colors.white70),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -323,9 +344,40 @@ class _MainTerminalShellState extends State<MainTerminalShell> {
     final isStopped = _ctrl.settings.emergencyStopActive;
     final isAuto = _ctrl.settings.autoTradingEnabled && !isStopped;
 
-    return ListView(
-      padding: const EdgeInsets.all(14),
+    return Stack(
       children: [
+        Positioned.fill(
+          child: IgnorePointer(
+            child: Opacity(
+              opacity: 0.28,
+              child: Image.asset(
+                'assets/images/robot_bg.jpg',
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+              ),
+            ),
+          ),
+        ),
+        Positioned.fill(
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Color(0xB3060A14),
+                    Color(0x66060A14),
+                    Color(0xCC060A14),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        ListView(
+          padding: const EdgeInsets.all(14),
+          children: [
         if (isStopped)
           Container(
             margin: const EdgeInsets.only(bottom: 12),
@@ -579,6 +631,8 @@ class _MainTerminalShellState extends State<MainTerminalShell> {
             ),
           );
         }),
+      ],
+        ),
       ],
     );
   }
@@ -1169,7 +1223,7 @@ class _MainTerminalShellState extends State<MainTerminalShell> {
         Card(
           color: const Color(0xFF0B1120),
           child: ListTile(
-            leading: const Icon(Icons.verified_user, color: Color(0xFFD4AF37)),
+            leading: _robotLogoAvatar(size: 40),
             title: Text(_ctrl.userName, style: const TextStyle(fontWeight: FontWeight.bold)),
             subtitle: Text('${_ctrl.userEmail} · ${_ctrl.settings.accountMode}'),
             trailing: TextButton(
@@ -1261,7 +1315,7 @@ class _MainTerminalShellState extends State<MainTerminalShell> {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFF0B1120),
+        color: const Color(0xD90B1120),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: Colors.white10),
       ),

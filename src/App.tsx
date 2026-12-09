@@ -346,7 +346,7 @@ export default function App() {
       <aside className="hidden lg:flex lg:flex-col lg:w-60 lg:fixed lg:inset-y-0 bg-[#080D1A] border-r border-slate-800/80 z-30">
         <div className="h-16 px-4 flex items-center gap-3 border-b border-slate-800/80">
           <img
-            src="/src/assets/images/anwar_gold_crown_logo_1796785315262.jpg"
+            src="/src/assets/images/anwar_robot_logo_1796838702264.jpg"
             alt="Anwar ai bot 🤖 Gold Crown"
             className="w-9 h-9 rounded-lg object-cover border border-amber-500/40 shrink-0"
             referrerPolicy="no-referrer"
@@ -403,7 +403,7 @@ export default function App() {
         <header className="sticky top-0 z-20 h-14 lg:h-16 px-4 lg:px-6 bg-[#080D1A]/95 backdrop-blur-md border-b border-slate-800/80 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <img
-              src="/src/assets/images/anwar_gold_crown_logo_1796785315262.jpg"
+              src="/src/assets/images/anwar_robot_logo_1796838702264.jpg"
               alt="ANWAR AI Crown"
               className="w-8 h-8 rounded-lg object-cover border border-amber-500/40 lg:hidden shrink-0"
               referrerPolicy="no-referrer"
