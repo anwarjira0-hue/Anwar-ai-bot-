@@ -1,0 +1,6 @@
+{
+  "name": "ANWAR AI TRADING BOT",
+  "description": "Automated AI trading system and Exness MT5 Expert Advisor bridge for XAUUSD, BTCUSD, and major Forex pairs with multi-indicator signal confirmation, risk governance, and analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
