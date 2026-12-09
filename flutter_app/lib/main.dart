@@ -53,9 +53,9 @@ class _MainTerminalShellState extends State<MainTerminalShell> {
   // Chart screen state
   String _chartSymbol = 'XAUUSD';
   String _chartTf = '15M';
-  bool _showEma20 = true;
+  bool _showEma9 = true;
+  bool _showEma21 = true;
   bool _showEma50 = true;
-  bool _showEma200 = true;
   bool _showSR = true;
   bool _showRsi = true;
   bool _showMacd = true;
@@ -167,6 +167,25 @@ class _MainTerminalShellState extends State<MainTerminalShell> {
 
   @override
   Widget build(BuildContext context) {
+    if (!_ready) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Row(
+            children: [
+              Icon(Icons.workspace_premium, color: Color(0xFFD4AF37), size: 20),
+              SizedBox(width: 6),
+              Text('Anwar ai bot 🤖', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+            ],
+          ),
+        ),
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (!_ctrl.isRegistered) {
+      return _buildAuthGateScreen();
+    }
+
     final labels = _navLabels(_ctrl.settings.language);
     final isStopped = _ctrl.settings.emergencyStopActive;
 
@@ -217,9 +236,7 @@ class _MainTerminalShellState extends State<MainTerminalShell> {
           ),
         ],
       ),
-      body: !_ready
-          ? const Center(child: CircularProgressIndicator())
-          : SafeArea(child: pages[_tabIndex]),
+      body: SafeArea(child: pages[_tabIndex]),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _tabIndex,
         type: BottomNavigationBarType.fixed,
@@ -237,6 +254,51 @@ class _MainTerminalShellState extends State<MainTerminalShell> {
           BottomNavigationBarItem(icon: const Icon(Icons.settings), label: labels[4]),
           BottomNavigationBarItem(icon: const Icon(Icons.person), label: labels[5]),
         ],
+      ),
+    );
+  }
+
+  Widget _buildAuthGateScreen() {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Row(
+          children: [
+            Icon(Icons.workspace_premium, color: Color(0xFFD4AF37), size: 22),
+            SizedBox(width: 8),
+            Text('Anwar ai bot 🤖', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          ],
+        ),
+      ),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0B1120),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0x33D4AF37)),
+              ),
+              child: const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Create Trader Account',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFFD4AF37)),
+                  ),
+                  SizedBox(height: 6),
+                  Text(
+                    'Register or login to unlock live XAUUSD, BTCUSD & Forex AI automated trading (EMA 9 / 21 / 50 + Exness MT5 DEMO).',
+                    style: TextStyle(fontSize: 12, color: Colors.white70),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            ..._buildAuthFormWidgets(),
+          ],
+        ),
       ),
     );
   }
@@ -459,7 +521,7 @@ class _MainTerminalShellState extends State<MainTerminalShell> {
         }),
 
         const SizedBox(height: 18),
-        const Text('AI Trading Signals (15M)', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+        const Text('AI Trading Signals (EMA 9/21/50)', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
         ...signals.map((s) {
           final spec = kSymbolSpecs[s.symbol]!;
@@ -580,9 +642,9 @@ class _MainTerminalShellState extends State<MainTerminalShell> {
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
-              _indToggle('EMA 20', _showEma20, () => setState(() => _showEma20 = !_showEma20)),
+              _indToggle('EMA 9', _showEma9, () => setState(() => _showEma9 = !_showEma9)),
+              _indToggle('EMA 21', _showEma21, () => setState(() => _showEma21 = !_showEma21)),
               _indToggle('EMA 50', _showEma50, () => setState(() => _showEma50 = !_showEma50)),
-              _indToggle('EMA 200', _showEma200, () => setState(() => _showEma200 = !_showEma200)),
               _indToggle('S/R', _showSR, () => setState(() => _showSR = !_showSR)),
               _indToggle('RSI 14', _showRsi, () => setState(() => _showRsi = !_showRsi)),
               _indToggle('MACD', _showMacd, () => setState(() => _showMacd = !_showMacd)),
@@ -595,9 +657,9 @@ class _MainTerminalShellState extends State<MainTerminalShell> {
           symbol: _chartSymbol,
           candles: candles,
           signal: signal,
-          showEma20: _showEma20,
+          showEma9: _showEma9,
+          showEma21: _showEma21,
           showEma50: _showEma50,
-          showEma200: _showEma200,
           showSR: _showSR,
           showRsi: _showRsi,
           showMacd: _showMacd,
@@ -625,6 +687,11 @@ class _MainTerminalShellState extends State<MainTerminalShell> {
                             ? const Color(0xFFEF4444)
                             : const Color(0xFFF59E0B),
                   ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'EMA9 ${signal.ema9.toStringAsFixed(spec.decimals)} · EMA21 ${signal.ema21.toStringAsFixed(spec.decimals)} · EMA50 ${signal.ema50.toStringAsFixed(spec.decimals)}',
+                  style: const TextStyle(fontSize: 11, fontFamily: 'monospace', color: Color(0xFF93C5FD)),
                 ),
                 const SizedBox(height: 4),
                 Text(
@@ -1105,73 +1172,89 @@ class _MainTerminalShellState extends State<MainTerminalShell> {
             leading: const Icon(Icons.verified_user, color: Color(0xFFD4AF37)),
             title: Text(_ctrl.userName, style: const TextStyle(fontWeight: FontWeight.bold)),
             subtitle: Text('${_ctrl.userEmail} · ${_ctrl.settings.accountMode}'),
+            trailing: TextButton(
+              onPressed: () async {
+                await _ctrl.logout();
+                if (mounted) {
+                  setState(() => _tabIndex = 0);
+                  _showMessage('Signed out.');
+                }
+              },
+              child: const Text('Sign Out', style: TextStyle(color: Color(0xFFEF4444), fontSize: 12)),
+            ),
           ),
         ),
         const SizedBox(height: 14),
-        SegmentedButton<int>(
-          segments: const [
-            ButtonSegment(value: 0, label: Text('Register')),
-            ButtonSegment(value: 1, label: Text('Login')),
-            ButtonSegment(value: 2, label: Text('Forgot')),
-          ],
-          selected: {_authMode},
-          onSelectionChanged: (sel) => setState(() {
-            _authMode = sel.first;
-            _authNotice = null;
-          }),
-        ),
-        const SizedBox(height: 14),
-        if (_authNotice != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(_authNotice!, style: const TextStyle(color: Color(0xFFFCD34D), fontSize: 12)),
-          ),
-        if (_authMode == 0) ...[
-          TextField(controller: _nameCtrl, decoration: const InputDecoration(labelText: 'Full Name', border: OutlineInputBorder())),
-          const SizedBox(height: 10),
-        ],
-        TextField(controller: _emailCtrl, decoration: const InputDecoration(labelText: 'Email Address', border: OutlineInputBorder())),
-        const SizedBox(height: 10),
-        if (_authMode != 2) ...[
-          TextField(controller: _passCtrl, obscureText: true, decoration: const InputDecoration(labelText: 'Password (8+ chars)', border: OutlineInputBorder())),
-          const SizedBox(height: 10),
-        ],
-        if (_authMode == 0) ...[
-          TextField(controller: _confirmPassCtrl, obscureText: true, decoration: const InputDecoration(labelText: 'Confirm Password', border: OutlineInputBorder())),
-          const SizedBox(height: 14),
-        ],
-        ElevatedButton(
-          style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2563EB), minimumSize: const Size.fromHeight(46)),
-          onPressed: () async {
-            if (_authMode == 0) {
-              final err = await _ctrl.registerAccount(_nameCtrl.text, _emailCtrl.text, _passCtrl.text, _confirmPassCtrl.text);
-              if (err != null) {
-                _showMessage(err, isError: true);
-              } else {
-                _showMessage('Account created in Exness DEMO mode.');
-              }
-            } else if (_authMode == 1) {
-              final err = await _ctrl.loginAccount(_emailCtrl.text, _passCtrl.text);
-              if (err != null) {
-                _showMessage(err, isError: true);
-              } else {
-                _showMessage('Signed in successfully.');
-              }
-            } else {
-              if (!_emailCtrl.text.contains('@')) {
-                _showMessage('Enter a valid email address.', isError: true);
-              } else {
-                setState(() => _authNotice = 'Password reset instructions prepared for ${_emailCtrl.text.trim()}.');
-              }
-            }
-          },
-          child: Text(
-            _authMode == 0 ? 'Create Account' : (_authMode == 1 ? 'Login' : 'Request Password Reset'),
-            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-          ),
-        ),
+        ..._buildAuthFormWidgets(),
       ],
     );
+  }
+
+  List<Widget> _buildAuthFormWidgets() {
+    return [
+      SegmentedButton<int>(
+        segments: const [
+          ButtonSegment(value: 0, label: Text('Register')),
+          ButtonSegment(value: 1, label: Text('Login')),
+          ButtonSegment(value: 2, label: Text('Forgot')),
+        ],
+        selected: {_authMode},
+        onSelectionChanged: (sel) => setState(() {
+          _authMode = sel.first;
+          _authNotice = null;
+        }),
+      ),
+      const SizedBox(height: 14),
+      if (_authNotice != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Text(_authNotice!, style: const TextStyle(color: Color(0xFFFCD34D), fontSize: 12)),
+        ),
+      if (_authMode == 0) ...[
+        TextField(controller: _nameCtrl, decoration: const InputDecoration(labelText: 'Full Name', border: OutlineInputBorder())),
+        const SizedBox(height: 10),
+      ],
+      TextField(controller: _emailCtrl, decoration: const InputDecoration(labelText: 'Email Address', border: OutlineInputBorder())),
+      const SizedBox(height: 10),
+      if (_authMode != 2) ...[
+        TextField(controller: _passCtrl, obscureText: true, decoration: const InputDecoration(labelText: 'Password (8+ chars)', border: OutlineInputBorder())),
+        const SizedBox(height: 10),
+      ],
+      if (_authMode == 0) ...[
+        TextField(controller: _confirmPassCtrl, obscureText: true, decoration: const InputDecoration(labelText: 'Confirm Password', border: OutlineInputBorder())),
+        const SizedBox(height: 14),
+      ],
+      ElevatedButton(
+        style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2563EB), minimumSize: const Size.fromHeight(46)),
+        onPressed: () async {
+          if (_authMode == 0) {
+            final err = await _ctrl.registerAccount(_nameCtrl.text, _emailCtrl.text, _passCtrl.text, _confirmPassCtrl.text);
+            if (err != null) {
+              _showMessage(err, isError: true);
+            } else {
+              _showMessage('Account created in Exness DEMO mode.');
+            }
+          } else if (_authMode == 1) {
+            final err = await _ctrl.loginAccount(_emailCtrl.text, _passCtrl.text);
+            if (err != null) {
+              _showMessage(err, isError: true);
+            } else {
+              _showMessage('Signed in successfully.');
+            }
+          } else {
+            if (!_emailCtrl.text.contains('@')) {
+              _showMessage('Enter a valid email address.', isError: true);
+            } else {
+              setState(() => _authNotice = 'Password reset instructions prepared for ${_emailCtrl.text.trim()}.');
+            }
+          }
+        },
+        child: Text(
+          _authMode == 0 ? 'Create Account' : (_authMode == 1 ? 'Login' : 'Request Password Reset'),
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+        ),
+      ),
+    ];
   }
 
   Widget _kpiTile(String label, String val, Color valueColor) {

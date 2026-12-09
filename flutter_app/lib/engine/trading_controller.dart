@@ -11,12 +11,14 @@ import 'indicators.dart';
 class TradingController extends ChangeNotifier {
   static const String _prefsBackendKey = 'anwar_backend_url';
   static const String _prefsStateKey = 'anwar_local_state_v1';
+  static const String _prefsRegisteredKey = 'anwar_registered_v1';
 
   String backendUrl = const String.fromEnvironment(
     'API_BASE_URL',
     defaultValue: 'https://ais-pre-thcq77jquebg72mpjqoo2l-906582458571.europe-west2.run.app',
   );
 
+  bool isRegistered = false;
   bool isBackendConnected = false;
   String connectionLabel = 'Standalone DEMO';
   String? bearerToken;
@@ -131,12 +133,16 @@ class TradingController extends ChangeNotifier {
   }
 
   Future<void> _loadLocalState(SharedPreferences prefs) async {
+    isRegistered = prefs.getBool(_prefsRegisteredKey) ?? false;
     final raw = prefs.getString(_prefsStateKey);
     if (raw != null) {
       try {
         final data = jsonDecode(raw) as Map<String, dynamic>;
         balance = (data['balance'] as num?)?.toDouble() ?? 10000.0;
         equity = balance;
+        if (data['isRegistered'] is bool) {
+          isRegistered = data['isRegistered'] as bool;
+        }
         userEmail = (data['userEmail'] as String?) ?? userEmail;
         userName = (data['userName'] as String?) ?? userName;
         mt5Server = (data['mt5Server'] as String?) ?? mt5Server;
@@ -174,9 +180,11 @@ class TradingController extends ChangeNotifier {
   Future<void> _saveLocalState() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_prefsBackendKey, backendUrl);
+    await prefs.setBool(_prefsRegisteredKey, isRegistered);
     await prefs.setString(
       _prefsStateKey,
       jsonEncode({
+        'isRegistered': isRegistered,
         'balance': balance,
         'userEmail': userEmail,
         'userName': userName,
@@ -308,10 +316,12 @@ class TradingController extends ChangeNotifier {
       final sym = entry.key;
       final spec = entry.value;
       final cur = _ticks[sym]!;
-      final drift = sin(_tickStep * 0.05 + sym.codeUnitAt(0)) * spec.volatility * 0.09;
+      final dev = (cur.bid - spec.basePrice) / spec.basePrice;
+      final revert = -dev * 0.018;
+      final drift = sin(_tickStep * 0.06 + sym.codeUnitAt(0)) * spec.volatility * 0.14;
       final noise = (_rng.nextDouble() - 0.5) * spec.volatility * 0.36;
-      final nextBid = double.parse(max(spec.pointSize * 10, cur.bid * (1 + drift + noise)).toStringAsFixed(spec.decimals));
-      final spreadPts = max(5, (spec.baseSpreadPoints + (_rng.nextDouble() - 0.45) * spec.baseSpreadPoints * 0.4).round());
+      final nextBid = double.parse(max(spec.pointSize * 10, cur.bid * (1 + revert + drift + noise)).toStringAsFixed(spec.decimals));
+      final spreadPts = max(5, min(max(12, spec.baseSpreadPoints + 6), (spec.baseSpreadPoints + (_rng.nextDouble() - 0.45) * spec.baseSpreadPoints * 0.35).round()));
       final nextAsk = double.parse((nextBid + spreadPts * spec.pointSize).toStringAsFixed(spec.decimals));
 
       for (final tf in kTimeframeSeconds.keys) {
@@ -394,14 +404,26 @@ class TradingController extends ChangeNotifier {
     }
     equity = double.parse((balance + floatingTotal).toStringAsFixed(2));
 
-    // AI auto-trading cycle
-    if (_tickStep % 8 == 0 && settings.autoTradingEnabled && !settings.emergencyStopActive) {
-      final candidates = signals.where((s) => s.signal != 'HOLD' && s.confidence >= 72 && !s.marketDanger).toList()
+    // AI auto-trading cycle (scans 15M and 5M EMA 9/21/50 + RSI + MACD setups actively)
+    if (isRegistered &&
+        (_tickStep % 3 == 0 || (_tickStep == 2 && openPositions.isEmpty)) &&
+        settings.autoTradingEnabled &&
+        !settings.emergencyStopActive) {
+      final allSetups = <IndicatorSnapshot>[];
+      for (final s in kSymbolSpecs.keys) {
+        final s15 = _signals['$s:15M'];
+        final s5 = _signals['$s:5M'];
+        if (s15 != null) allSetups.add(s15);
+        if (s5 != null) allSetups.add(s5);
+      }
+      final candidates = allSetups
+          .where((s) => s.signal != 'HOLD' && s.confidence >= 60 && !s.marketDanger)
+          .toList()
         ..sort((a, b) => b.confidence.compareTo(a.confidence));
       for (final sig in candidates) {
         final dup = openPositions.any((p) => p.symbol == sig.symbol && p.side == sig.signal);
         if (!dup) {
-          final res = openTradeSync(sig.symbol, sig.signal, '15M');
+          final res = openTradeSync(sig.symbol, sig.signal, sig.timeframe);
           if (res == null) break;
         }
       }
@@ -626,6 +648,7 @@ class TradingController extends ChangeNotifier {
 
     userName = name.trim();
     userEmail = email.trim().toLowerCase();
+    isRegistered = true;
     await _saveLocalState();
     notifyListeners();
 
@@ -650,6 +673,7 @@ class TradingController extends ChangeNotifier {
     if (!email.contains('@') || password.length < 8) return 'Valid email and 8+ character password required.';
     userEmail = email.trim().toLowerCase();
     userName = userEmail.split('@').first;
+    isRegistered = true;
     await _saveLocalState();
     notifyListeners();
 
@@ -671,6 +695,15 @@ class TradingController extends ChangeNotifier {
       } catch (_) {}
     }
     return null;
+  }
+
+  Future<void> logout() async {
+    isRegistered = false;
+    bearerToken = null;
+    isBackendConnected = false;
+    connectionLabel = 'Standalone DEMO';
+    await _saveLocalState();
+    notifyListeners();
   }
 
   @override

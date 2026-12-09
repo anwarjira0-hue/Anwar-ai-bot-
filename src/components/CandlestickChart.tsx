@@ -14,9 +14,9 @@ interface CandlestickChartProps {
   symbol: TradingSymbol;
   candles: Candle[];
   signal: IndicatorSnapshot | null;
-  showEma20: boolean;
+  showEma9: boolean;
+  showEma21: boolean;
   showEma50: boolean;
-  showEma200: boolean;
   showSupportResistance: boolean;
   showRsi: boolean;
   showMacd: boolean;
@@ -27,9 +27,9 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
   symbol,
   candles,
   signal,
-  showEma20,
+  showEma9,
+  showEma21,
   showEma50,
-  showEma200,
   showSupportResistance,
   showRsi,
   showMacd,
@@ -46,9 +46,9 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
   const computed = useMemo(() => {
     const closes = candles.map((c) => c.close);
     return {
-      ema20: computeEMA(closes, 20),
+      ema9: computeEMA(closes, 9),
+      ema21: computeEMA(closes, 21),
       ema50: computeEMA(closes, 50),
-      ema200: computeEMA(closes, 200),
       rsi: computeRSI(closes, 14),
       macd: computeMACD(closes, 12, 26, 9),
       sr: detectSupportResistance(candles),
@@ -109,9 +109,13 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
       if (c.low < minP) minP = c.low;
       if (c.high > maxP) maxP = c.high;
       const gi = startIdx + i;
-      if (showEma20 && computed.ema20[gi] !== null) {
-        minP = Math.min(minP, computed.ema20[gi]!);
-        maxP = Math.max(maxP, computed.ema20[gi]!);
+      if (showEma9 && computed.ema9[gi] !== null) {
+        minP = Math.min(minP, computed.ema9[gi]!);
+        maxP = Math.max(maxP, computed.ema9[gi]!);
+      }
+      if (showEma21 && computed.ema21[gi] !== null) {
+        minP = Math.min(minP, computed.ema21[gi]!);
+        maxP = Math.max(maxP, computed.ema21[gi]!);
       }
       if (showEma50 && computed.ema50[gi] !== null) {
         minP = Math.min(minP, computed.ema50[gi]!);
@@ -232,15 +236,15 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
       ctx.fillStyle = color;
       ctx.fillRect(cx - candleW / 2, bodyTop, candleW, bodyH);
 
-      // Signal crossover arrows where EMA20 crosses EMA50
+      // Signal crossover arrows where EMA9 crosses EMA21
       const gi = startIdx + i;
       if (gi > 1) {
-        const e20 = computed.ema20[gi];
-        const e50 = computed.ema50[gi];
-        const pe20 = computed.ema20[gi - 1];
-        const pe50 = computed.ema50[gi - 1];
-        if (e20 && e50 && pe20 && pe50) {
-          if (pe20 <= pe50 && e20 > e50) {
+        const e9 = computed.ema9[gi];
+        const e21 = computed.ema21[gi];
+        const pe9 = computed.ema9[gi - 1];
+        const pe21 = computed.ema21[gi - 1];
+        if (e9 && e21 && pe9 && pe21) {
+          if (pe9 <= pe21 && e9 > e21) {
             ctx.fillStyle = '#10B981';
             ctx.beginPath();
             ctx.moveTo(cx, yLow + 6);
@@ -248,7 +252,7 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
             ctx.lineTo(cx + 5, yLow + 15);
             ctx.closePath();
             ctx.fill();
-          } else if (pe20 >= pe50 && e20 < e50) {
+          } else if (pe9 >= pe21 && e9 < e21) {
             ctx.fillStyle = '#EF4444';
             ctx.beginPath();
             ctx.moveTo(cx, yHigh - 6);
@@ -284,9 +288,9 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
       ctx.restore();
     };
 
-    if (showEma20) drawLineSeries(computed.ema20, '#3B82F6', 1.6);
-    if (showEma50) drawLineSeries(computed.ema50, '#F59E0B', 1.6);
-    if (showEma200) drawLineSeries(computed.ema200, '#94A3B8', 1.5);
+    if (showEma9) drawLineSeries(computed.ema9, '#3B82F6', 1.6);
+    if (showEma21) drawLineSeries(computed.ema21, '#F59E0B', 1.6);
+    if (showEma50) drawLineSeries(computed.ema50, '#A78BFA', 1.6);
 
     // RSI Sub-pane
     let currentYOffset = topPad + mainHeight;
@@ -426,9 +430,9 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
     candles,
     computed,
     hoverIdx,
-    showEma20,
+    showEma9,
+    showEma21,
     showEma50,
-    showEma200,
     showMacd,
     showRsi,
     showSupportResistance,

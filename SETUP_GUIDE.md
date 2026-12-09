@@ -1,7 +1,7 @@
 # ANWAR AI TRADING BOT — Complete Installation & Exness MT5 Setup Guide
 
 ## 1. Architecture Overview
-- **Backend Server (`server.ts`, `server/`)**: Express + WebSocket (`ws`) + SQLite (`database/schema.sql`), scrypt password hashing, HMAC-SHA256 Bearer auth, real-time indicator engine (`EMA 20/50/200`, `RSI 14`, `MACD`, `ATR 14`, Support/Resistance), risk guard, and MT5 EA REST bridge.
+- **Backend Server (`server.ts`, `server/`)**: Express + WebSocket (`ws`) + SQLite (`database/schema.sql`), scrypt password hashing, HMAC-SHA256 Bearer auth, real-time indicator engine (`EMA 9/21/50`, `RSI 14`, `MACD`, `ATR 14`, Support/Resistance), risk guard, and MT5 EA REST bridge.
 - **MT5 Expert Advisor (`mt5_ea/AnwarAITradingBot.mq5`)**: Runs directly inside Exness MetaTrader 5 (desktop or Windows VPS) and stays active independently even when your phone/app is closed.
 - **Android Application (`flutter_app/`)**: Flutter Android client + responsive web terminal with automated GitHub Actions APK build (`.github/workflows/build_android_apk.yml`).
 

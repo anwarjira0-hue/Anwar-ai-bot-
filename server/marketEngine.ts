@@ -192,10 +192,12 @@ class MarketAndTradingEngine {
     for (const symbol of symbols) {
       const spec = SYMBOL_SPECS[symbol];
       const tick = this.ticks.get(symbol)!;
-      const drift = Math.sin(this.tickCounter * 0.04 + symbol.charCodeAt(0)) * spec.volatility * 0.08;
-      const noise = (Math.random() - 0.5) * spec.volatility * 0.35;
-      const nextBid = Number(Math.max(spec.pointSize * 10, tick.bid * (1 + drift + noise)).toFixed(spec.decimals));
-      const spreadJitter = Math.max(4, Math.round(spec.baseSpreadPoints + (Math.random() - 0.45) * spec.baseSpreadPoints * 0.45));
+      const dev = (tick.bid - spec.basePrice) / spec.basePrice;
+      const revert = -dev * 0.018;
+      const drift = Math.sin(this.tickCounter * 0.06 + symbol.charCodeAt(0)) * spec.volatility * 0.14;
+      const noise = (Math.random() - 0.5) * spec.volatility * 0.36;
+      const nextBid = Number(Math.max(spec.pointSize * 10, tick.bid * (1 + revert + drift + noise)).toFixed(spec.decimals));
+      const spreadJitter = Math.max(4, Math.min(Math.max(12, spec.baseSpreadPoints + 6), Math.round(spec.baseSpreadPoints + (Math.random() - 0.45) * spec.baseSpreadPoints * 0.35)));
       const nextAsk = Number((nextBid + spreadJitter * spec.pointSize).toFixed(spec.decimals));
 
       const dayCandles = this.candlesByKey.get(this.key(symbol, '1D'))!;
@@ -623,14 +625,17 @@ class MarketAndTradingEngine {
         userId
       );
 
-      // AI Auto-Trading Execution Cycle (runs periodically when enabled & safe)
+      // AI Auto-Trading Execution Cycle (runs actively when enabled & safe)
       if (
-        this.tickCounter % 6 === 0 &&
+        (this.tickCounter % 3 === 0 || (this.tickCounter === 2 && openPositions.length === 0)) &&
         settings.auto_trading_enabled &&
         !settings.emergency_stop_active
       ) {
-        const activeSignals = this.getAllSignals('15M')
-          .filter((s) => s.signal !== 'HOLD' && s.confidence >= 72 && !s.marketDanger)
+        const activeSignals = [
+          ...this.getAllSignals('15M'),
+          ...this.getAllSignals('5M'),
+        ]
+          .filter((s) => s.signal !== 'HOLD' && s.confidence >= 60 && !s.marketDanger)
           .sort((a, b) => b.confidence - a.confidence);
 
         for (const sig of activeSignals) {
@@ -643,7 +648,7 @@ class MarketAndTradingEngine {
             userId,
             symbol: sig.symbol,
             side: sig.signal as 'BUY' | 'SELL',
-            timeframe: '15M',
+            timeframe: sig.timeframe,
             slPrice: sig.slPrice,
             tpPrice: sig.tpPrice,
             confidence: sig.confidence,

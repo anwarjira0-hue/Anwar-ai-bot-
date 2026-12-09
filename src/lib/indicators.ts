@@ -278,9 +278,9 @@ export interface IndicatorSnapshot {
   symbol: TradingSymbol;
   timeframe: Timeframe;
   price: number;
-  ema20: number;
+  ema9: number;
+  ema21: number;
   ema50: number;
-  ema200: number;
   rsi14: number;
   macdLine: number;
   macdSignal: number;
@@ -308,9 +308,9 @@ export function evaluateAISignal(
 ): IndicatorSnapshot {
   const spec = SYMBOL_SPECS[symbol];
   const closes = candles.map((c) => c.close);
-  const ema20Arr = computeEMA(closes, 20);
+  const ema9Arr = computeEMA(closes, 9);
+  const ema21Arr = computeEMA(closes, 21);
   const ema50Arr = computeEMA(closes, 50);
-  const ema200Arr = computeEMA(closes, 200);
   const rsiArr = computeRSI(closes, 14);
   const macd = computeMACD(closes, 12, 26, 9);
   const atrArr = computeATR(candles, 14);
@@ -319,9 +319,11 @@ export function evaluateAISignal(
   const idx = candles.length - 1;
   const price = closes[idx];
   const prevPrice = closes[Math.max(0, idx - 1)];
-  const ema20 = ema20Arr[idx] ?? price;
+  const ema9 = ema9Arr[idx] ?? price;
+  const ema21 = ema21Arr[idx] ?? price;
   const ema50 = ema50Arr[idx] ?? price;
-  const ema200 = ema200Arr[idx] ?? price;
+  const prevEma9 = ema9Arr[Math.max(0, idx - 1)] ?? ema9;
+  const prevEma21 = ema21Arr[Math.max(0, idx - 1)] ?? ema21;
   const rsi14 = rsiArr[idx] ?? 50;
   const macdLine = macd.macdLine[idx] ?? 0;
   const macdSignal = macd.signalLine[idx] ?? 0;
@@ -335,7 +337,7 @@ export function evaluateAISignal(
       .filter((v): v is number => v !== null)
       .reduce((acc, v, _, arr) => acc + v / arr.length, 0) || atr14;
 
-  const highVolatilitySpike = atr14 > avgAtr * 2.15;
+  const highVolatilitySpike = atr14 > avgAtr * 2.25;
   const spreadTooHigh = spreadPoints > maxSpreadPoints;
   const marketDanger = highVolatilitySpike || spreadTooHigh;
 
@@ -344,72 +346,83 @@ export function evaluateAISignal(
   const buyReasons: string[] = [];
   const sellReasons: string[] = [];
 
-  // 1. Macro & Medium EMA Trend Alignment
-  if (ema20 > ema50 && price > ema200) {
-    buyScore += 25;
-    buyReasons.push('EMA 20 > EMA 50 above EMA 200 bullish regime');
-  } else if (ema20 < ema50 && price < ema200) {
-    sellScore += 25;
-    sellReasons.push('EMA 20 < EMA 50 below EMA 200 bearish regime');
+  // 1. EMA 9 / EMA 21 / EMA 50 Trend Alignment
+  if (ema9 > ema21 && ema21 > ema50) {
+    buyScore += 30;
+    buyReasons.push('EMA 9 > EMA 21 > EMA 50 bullish trend alignment');
+  } else if (ema9 < ema21 && ema21 < ema50) {
+    sellScore += 30;
+    sellReasons.push('EMA 9 < EMA 21 < EMA 50 bearish trend alignment');
+  } else if (ema9 > ema21) {
+    buyScore += 18;
+    buyReasons.push('EMA 9 crossed above EMA 21');
+  } else if (ema9 < ema21) {
+    sellScore += 18;
+    sellReasons.push('EMA 9 crossed below EMA 21');
   }
 
-  // 2. Price Structure / Pullback Reclaim
-  if (price > ema20 && prevPrice <= ema20) {
-    buyScore += 18;
-    buyReasons.push('Price reclaimed EMA 20 dynamic support');
-  } else if (price < ema20 && prevPrice >= ema20) {
-    sellScore += 18;
-    sellReasons.push('Price broke beneath EMA 20 dynamic resistance');
-  } else if (price > ema20) {
+  // 2. Price Action vs EMA 9 & EMA 9/21 Crossover Impulse
+  if (prevEma9 <= prevEma21 && ema9 > ema21) {
+    buyScore += 22;
+    buyReasons.push('Fresh EMA 9 / EMA 21 bullish crossover');
+  } else if (prevEma9 >= prevEma21 && ema9 < ema21) {
+    sellScore += 22;
+    sellReasons.push('Fresh EMA 9 / EMA 21 bearish crossover');
+  } else if (price > ema9 && prevPrice <= ema9) {
+    buyScore += 16;
+    buyReasons.push('Price reclaimed EMA 9 dynamic support');
+  } else if (price < ema9 && prevPrice >= ema9) {
+    sellScore += 16;
+    sellReasons.push('Price broke below EMA 9 dynamic resistance');
+  } else if (price > ema9) {
     buyScore += 10;
-    buyReasons.push('Price holding above EMA 20');
   } else {
     sellScore += 10;
-    sellReasons.push('Price suppressed below EMA 20');
   }
 
-  // 3. RSI(14) Momentum Filter (avoid chasing extreme exhaustion)
-  if (rsi14 >= 44 && rsi14 <= 66) {
+  // 3. RSI(14) Momentum Filter
+  if (rsi14 >= 42 && rsi14 <= 68) {
     buyScore += 20;
-    buyReasons.push(`RSI(14) at ${rsi14.toFixed(1)} shows healthy bullish momentum`);
+    buyReasons.push(`RSI(14) at ${rsi14.toFixed(1)} confirms bullish momentum`);
   } else if (rsi14 <= 34) {
     buyScore += 15;
-    buyReasons.push(`RSI(14) oversold reversal zone (${rsi14.toFixed(1)})`);
+    buyReasons.push(`RSI(14) oversold bounce zone (${rsi14.toFixed(1)})`);
   }
 
-  if (rsi14 <= 56 && rsi14 >= 34) {
+  if (rsi14 <= 58 && rsi14 >= 32) {
     sellScore += 20;
     sellReasons.push(`RSI(14) at ${rsi14.toFixed(1)} confirms bearish continuation`);
   } else if (rsi14 >= 68) {
     sellScore += 15;
-    sellReasons.push(`RSI(14) overbought rejection zone (${rsi14.toFixed(1)})`);
+    sellReasons.push(`RSI(14) overbought rejection (${rsi14.toFixed(1)})`);
   }
 
-  // 4. MACD Crossover & Histogram Expansion
-  if (macdLine > macdSignal && macdHist >= prevMacdHist) {
-    buyScore += 22;
-    buyReasons.push('MACD above signal with expanding positive histogram');
-  } else if (macdLine < macdSignal && macdHist <= prevMacdHist) {
-    sellScore += 22;
-    sellReasons.push('MACD below signal with expanding negative histogram');
+  // 4. MACD Momentum Confirmation
+  if (macdLine > macdSignal || macdHist > prevMacdHist) {
+    buyScore += 20;
+    buyReasons.push('MACD bullish momentum rising');
+  }
+  if (macdLine < macdSignal || macdHist < prevMacdHist) {
+    sellScore += 20;
+    sellReasons.push('MACD bearish momentum falling');
   }
 
   // 5. Support / Resistance Clearance
   const distToRes = Math.abs(sr.nearestResistance - price);
   const distToSup = Math.abs(price - sr.nearestSupport);
-  if (distToSup < atr14 * 1.4 && distToRes > atr14 * 1.6) {
-    buyScore += 15;
-    buyReasons.push('Favorable R:R bounce near structural support');
+  if (distToSup < atr14 * 1.5 && distToRes > atr14 * 1.4) {
+    buyScore += 10;
+    buyReasons.push('Clean upside room to resistance');
   }
-  if (distToRes < atr14 * 1.4 && distToSup > atr14 * 1.6) {
-    sellScore += 15;
-    sellReasons.push('Favorable R:R rejection near structural resistance');
+  if (distToRes < atr14 * 1.5 && distToSup > atr14 * 1.4) {
+    sellScore += 10;
+    sellReasons.push('Clean downside room to support');
   }
 
   const trend: 'BULLISH' | 'BEARISH' | 'RANGING' =
-    ema20 > ema50 && ema50 > ema200
+    ema9 > ema21 && ema21 > ema50
       ? 'BULLISH'
-      : ema20 < ema50 && ema50 < ema200
+      : ema9 < ema21 && ema21 < ema50
         ? 'BEARISH'
         : 'RANGING';
 
@@ -424,21 +437,21 @@ export function evaluateAISignal(
         ? `Spread filter triggered (${spreadPoints} pts > ${maxSpreadPoints} max)`
         : 'Abnormal ATR volatility spike detected — waiting for stabilization',
     ];
-  } else if (buyScore >= 65 && buyScore >= sellScore + 15) {
+  } else if (buyScore >= 60 && buyScore >= sellScore + 12) {
     signal = 'BUY';
     confidence = Math.min(96, buyScore);
     reasons = buyReasons;
-  } else if (sellScore >= 65 && sellScore >= buyScore + 15) {
+  } else if (sellScore >= 60 && sellScore >= buyScore + 12) {
     signal = 'SELL';
     confidence = Math.min(96, sellScore);
     reasons = sellReasons;
   } else {
     signal = 'HOLD';
-    reasons = ['Waiting for multi-indicator confluence (>= 65 score & trend alignment)'];
+    reasons = ['Waiting for EMA 9/21/50 + RSI + MACD confluence (>= 60 score)'];
   }
 
-  const slDist = Math.max(atr14 * 1.6, spec.pipSize * 18);
-  const tpDist = slDist * 2.1;
+  const slDist = Math.max(atr14 * 1.5, spec.pipSize * 16);
+  const tpDist = slDist * 2.0;
 
   const entryPrice = Number(price.toFixed(spec.decimals));
   const slPrice = Number(
@@ -452,9 +465,9 @@ export function evaluateAISignal(
     symbol,
     timeframe,
     price: entryPrice,
-    ema20: Number(ema20.toFixed(spec.decimals)),
+    ema9: Number(ema9.toFixed(spec.decimals)),
+    ema21: Number(ema21.toFixed(spec.decimals)),
     ema50: Number(ema50.toFixed(spec.decimals)),
-    ema200: Number(ema200.toFixed(spec.decimals)),
     rsi14: Number(rsi14.toFixed(2)),
     macdLine: Number(macdLine.toFixed(spec.decimals + 1)),
     macdSignal: Number(macdSignal.toFixed(spec.decimals + 1)),

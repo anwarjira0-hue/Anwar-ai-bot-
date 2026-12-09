@@ -319,7 +319,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div>
               <h2 className="text-base font-semibold text-slate-100">AI Trading Signals (15M Multi-Confirmation)</h2>
               <p className="text-xs text-slate-400 mt-0.5">
-                EMA 20/50/200 · RSI(14) · MACD · ATR Volatility &amp; Support/Resistance confluence
+                EMA 9/21/50 · RSI(14) · MACD · ATR Volatility &amp; Support/Resistance confluence
               </p>
             </div>
           </div>

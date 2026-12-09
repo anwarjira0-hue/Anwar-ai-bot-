@@ -250,7 +250,7 @@ export function ensureDemoSandboxUser(): number {
       t.reason,
       t.confidence,
       JSON.stringify([
-        'EMA 20/50/200 trend alignment confirmed',
+        'EMA 9/21/50 trend alignment confirmed',
         'RSI(14) momentum within non-exhausted zone',
         'MACD histogram directional confirmation'
       ]),

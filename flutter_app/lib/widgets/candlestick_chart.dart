@@ -7,9 +7,9 @@ class FlutterCandlestickChart extends StatelessWidget {
   final String symbol;
   final List<Candle> candles;
   final IndicatorSnapshot? signal;
-  final bool showEma20;
+  final bool showEma9;
+  final bool showEma21;
   final bool showEma50;
-  final bool showEma200;
   final bool showSR;
   final bool showRsi;
   final bool showMacd;
@@ -20,9 +20,9 @@ class FlutterCandlestickChart extends StatelessWidget {
     required this.symbol,
     required this.candles,
     required this.signal,
-    this.showEma20 = true,
+    this.showEma9 = true,
+    this.showEma21 = true,
     this.showEma50 = true,
-    this.showEma200 = true,
     this.showSR = true,
     this.showRsi = true,
     this.showMacd = true,
@@ -53,9 +53,9 @@ class FlutterCandlestickChart extends StatelessWidget {
             symbol: symbol,
             candles: candles,
             signal: signal,
-            showEma20: showEma20,
+            showEma9: showEma9,
+            showEma21: showEma21,
             showEma50: showEma50,
-            showEma200: showEma200,
             showSR: showSR,
             showRsi: showRsi,
             showMacd: showMacd,
@@ -71,9 +71,9 @@ class _CandlestickPainter extends CustomPainter {
   final String symbol;
   final List<Candle> candles;
   final IndicatorSnapshot? signal;
-  final bool showEma20;
+  final bool showEma9;
+  final bool showEma21;
   final bool showEma50;
-  final bool showEma200;
   final bool showSR;
   final bool showRsi;
   final bool showMacd;
@@ -83,9 +83,9 @@ class _CandlestickPainter extends CustomPainter {
     required this.symbol,
     required this.candles,
     required this.signal,
-    required this.showEma20,
+    required this.showEma9,
+    required this.showEma21,
     required this.showEma50,
-    required this.showEma200,
     required this.showSR,
     required this.showRsi,
     required this.showMacd,
@@ -96,9 +96,9 @@ class _CandlestickPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final spec = kSymbolSpecs[symbol]!;
     final closes = candles.map((c) => c.close).toList();
-    final ema20 = computeEMA(closes, 20);
+    final ema9 = computeEMA(closes, 9);
+    final ema21 = computeEMA(closes, 21);
     final ema50 = computeEMA(closes, 50);
-    final ema200 = computeEMA(closes, 200);
     final rsi = computeRSI(closes, 14);
     final macd = computeMACD(closes);
     final sr = detectSupportResistance(candles);
@@ -126,9 +126,13 @@ class _CandlestickPainter extends CustomPainter {
       minP = min(minP, c.low);
       maxP = max(maxP, c.high);
       final gi = startIdx + i;
-      if (showEma20 && ema20[gi] != null) {
-        minP = min(minP, ema20[gi]!);
-        maxP = max(maxP, ema20[gi]!);
+      if (showEma9 && ema9[gi] != null) {
+        minP = min(minP, ema9[gi]!);
+        maxP = max(maxP, ema9[gi]!);
+      }
+      if (showEma21 && ema21[gi] != null) {
+        minP = min(minP, ema21[gi]!);
+        maxP = max(maxP, ema21[gi]!);
       }
       if (showEma50 && ema50[gi] != null) {
         minP = min(minP, ema50[gi]!);
@@ -241,9 +245,25 @@ class _CandlestickPainter extends CustomPainter {
       );
     }
 
-    if (showEma20) drawSeries(ema20, const Color(0xFF3B82F6));
-    if (showEma50) drawSeries(ema50, const Color(0xFFF59E0B));
-    if (showEma200) drawSeries(ema200, const Color(0xFF94A3B8));
+    if (showEma9) drawSeries(ema9, const Color(0xFF3B82F6));
+    if (showEma21) drawSeries(ema21, const Color(0xFFF59E0B));
+    if (showEma50) drawSeries(ema50, const Color(0xFFA78BFA));
+
+    // EMA 9/21 BUY & SELL crossover markers
+    for (int i = 1; i < slice.length; i++) {
+      final gi = startIdx + i;
+      final c9 = ema9[gi];
+      final p9 = ema9[gi - 1];
+      final c21 = ema21[gi];
+      final p21 = ema21[gi - 1];
+      if (c9 == null || p9 == null || c21 == null || p21 == null) continue;
+      final cx = leftPad + i * stepX + stepX / 2;
+      if (p9 <= p21 && c9 > c21) {
+        _drawText(canvas, '▲', Offset(cx - 4, pToY(slice[i].low) + 2), const Color(0xFF10B981), 9);
+      } else if (p9 >= p21 && c9 < c21) {
+        _drawText(canvas, '▼', Offset(cx - 4, pToY(slice[i].high) - 11), const Color(0xFFEF4444), 9);
+      }
+    }
 
     double curY = topPad + mainH;
 

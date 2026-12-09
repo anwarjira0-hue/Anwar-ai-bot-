@@ -38,9 +38,9 @@ export const ChartView: React.FC<ChartViewProps> = ({
   const [loading, setLoading] = useState(true);
   const [customLot, setCustomLot] = useState<string>('');
 
-  const [showEma20, setShowEma20] = useState(true);
+  const [showEma9, setShowEma9] = useState(true);
+  const [showEma21, setShowEma21] = useState(true);
   const [showEma50, setShowEma50] = useState(true);
-  const [showEma200, setShowEma200] = useState(true);
   const [showSR, setShowSR] = useState(true);
   const [showRsi, setShowRsi] = useState(true);
   const [showMacd, setShowMacd] = useState(true);
@@ -145,9 +145,9 @@ export const ChartView: React.FC<ChartViewProps> = ({
             {/* Indicator Toggles */}
             <div className="flex flex-wrap items-center gap-1.5 text-xs">
               {[
-                { label: 'EMA 20', active: showEma20, toggle: () => setShowEma20((v) => !v), color: 'text-blue-400' },
-                { label: 'EMA 50', active: showEma50, toggle: () => setShowEma50((v) => !v), color: 'text-amber-400' },
-                { label: 'EMA 200', active: showEma200, toggle: () => setShowEma200((v) => !v), color: 'text-slate-300' },
+                { label: 'EMA 9', active: showEma9, toggle: () => setShowEma9((v) => !v), color: 'text-blue-400' },
+                { label: 'EMA 21', active: showEma21, toggle: () => setShowEma21((v) => !v), color: 'text-amber-400' },
+                { label: 'EMA 50', active: showEma50, toggle: () => setShowEma50((v) => !v), color: 'text-violet-400' },
                 { label: 'S/R', active: showSR, toggle: () => setShowSR((v) => !v), color: 'text-emerald-400' },
                 { label: 'RSI 14', active: showRsi, toggle: () => setShowRsi((v) => !v), color: 'text-blue-300' },
                 { label: 'MACD', active: showMacd, toggle: () => setShowMacd((v) => !v), color: 'text-amber-300' },
@@ -178,9 +178,9 @@ export const ChartView: React.FC<ChartViewProps> = ({
               symbol={selectedSymbol}
               candles={candles}
               signal={signal}
-              showEma20={showEma20}
+              showEma9={showEma9}
+              showEma21={showEma21}
               showEma50={showEma50}
-              showEma200={showEma200}
               showSupportResistance={showSR}
               showRsi={showRsi}
               showMacd={showMacd}
@@ -216,12 +216,12 @@ export const ChartView: React.FC<ChartViewProps> = ({
 
                 <div className="grid grid-cols-2 gap-2 font-mono tabular-nums text-[11px]">
                   <div className="p-2 rounded bg-slate-900/70 border border-slate-800/70">
-                    <div className="text-slate-500">EMA 20</div>
-                    <div className="text-blue-400 mt-0.5">{signal.ema20.toFixed(spec.decimals)}</div>
+                    <div className="text-slate-500">EMA 9</div>
+                    <div className="text-blue-400 mt-0.5">{signal.ema9.toFixed(spec.decimals)}</div>
                   </div>
                   <div className="p-2 rounded bg-slate-900/70 border border-slate-800/70">
-                    <div className="text-slate-500">EMA 50</div>
-                    <div className="text-amber-400 mt-0.5">{signal.ema50.toFixed(spec.decimals)}</div>
+                    <div className="text-slate-500">EMA 21 / 50</div>
+                    <div className="text-amber-400 mt-0.5">{signal.ema21.toFixed(spec.decimals)}</div>
                   </div>
                   <div className="p-2 rounded bg-slate-900/70 border border-slate-800/70">
                     <div className="text-slate-500">RSI (14)</div>

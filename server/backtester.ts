@@ -201,7 +201,7 @@ export function runHistoricalBacktest(params: BacktestParams): BacktestReport {
 
     const windowCandles = candles.slice(i - warmupBars, i + 1);
     const snap = evaluateAISignal(params.symbol, params.timeframe, windowCandles, spec.baseSpreadPoints);
-    if (snap.signal !== 'HOLD' && snap.confidence >= 65 && !snap.marketDanger) {
+    if (snap.signal !== 'HOLD' && snap.confidence >= 60 && !snap.marketDanger) {
       const riskUsd = Math.max(5, balance * (params.riskPercent / 100));
       const lot = Math.max(0.01, Math.min(20, Number((riskUsd / (params.slPips * spec.pipValuePerLot)).toFixed(2))));
       const spreadCost = spec.baseSpreadPoints * spec.pointSize;

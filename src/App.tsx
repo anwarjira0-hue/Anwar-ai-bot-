@@ -62,7 +62,6 @@ export default function App() {
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [emergencyModalOpen, setEmergencyModalOpen] = useState(false);
-  const [bootError, setBootError] = useState<string | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
 
   const showToast = useCallback((type: 'ok' | 'err', text: string) => {
@@ -100,25 +99,6 @@ export default function App() {
       showToast('err', err instanceof Error ? err.message : 'Failed to load dashboard.');
     }
   }, [showToast]);
-
-  const bootstrapDemoSession = useCallback(async () => {
-    try {
-      setBootError(null);
-      const res = await apiRequest<{ token: string; user: AuthUser }>('/api/auth/demo-session', {
-        method: 'POST',
-      });
-      setAuthToken(res.token);
-      setUser(res.user);
-      const dash = await apiRequest<DashboardPayload>('/api/dashboard');
-      setDashboard(dash);
-    } catch (err) {
-      setBootError(err instanceof Error ? err.message : 'Unable to connect to trading backend.');
-    }
-  }, []);
-
-  useEffect(() => {
-    bootstrapDemoSession();
-  }, [bootstrapDemoSession]);
 
   // Real-time WebSocket subscription
   useEffect(() => {
@@ -300,8 +280,8 @@ export default function App() {
     setAuthToken(null);
     setUser(null);
     setDashboard(null);
-    bootstrapDemoSession();
-    showToast('ok', 'Signed out. Switched back to Exness DEMO workspace.');
+    setWsConnected(false);
+    showToast('ok', 'Signed out. Please register or login to access Anwar ai bot 🤖.');
   };
 
   const lang = dashboard?.settings.language || 'en';
@@ -317,20 +297,45 @@ export default function App() {
     { id: 'account', label: labels.account, icon: <UserCheck className="w-5 h-5" /> },
   ];
 
-  if (bootError) {
+  if (!user) {
     return (
-      <div className="min-h-screen bg-[#060A14] text-slate-100 flex items-center justify-center p-6">
-        <div className="max-w-md w-full p-6 rounded-2xl bg-[#0B1120] border border-red-500/40 text-center space-y-4">
-          <h1 className="text-lg font-bold">Connection Error</h1>
-          <p className="text-xs text-slate-400">{bootError}</p>
-          <button
-            type="button"
-            onClick={bootstrapDemoSession}
-            className="min-h-[44px] px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold"
-          >
-            Retry Connection
-          </button>
-        </div>
+      <div className="min-h-screen bg-[#060A14] text-slate-100 flex flex-col">
+        <header className="h-16 px-4 lg:px-8 border-b border-slate-800/80 bg-[#080D1A] flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <img
+              src="/src/assets/images/anwar_gold_crown_logo_1796785315262.jpg"
+              alt="Anwar ai bot 🤖 Gold Crown"
+              className="w-9 h-9 rounded-lg object-cover border border-amber-500/40 shrink-0"
+              referrerPolicy="no-referrer"
+            />
+            <div>
+              <div className="text-sm font-bold tracking-tight text-amber-300 font-display">
+                Anwar ai bot 🤖
+              </div>
+              <div className="text-[11px] text-slate-400">Exness MT5 AI Automated Trading</div>
+            </div>
+          </div>
+          <span className="text-xs font-medium text-blue-400">Registration Required</span>
+        </header>
+
+        {toast && (
+          <div className="fixed top-20 right-4 z-40 max-w-sm px-4 py-3 rounded-xl border text-xs font-medium shadow-xl bg-[#0B1120] border-slate-700 text-slate-100">
+            <span className={toast.type === 'err' ? 'text-red-400' : 'text-emerald-400'}>
+              {toast.type === 'err' ? 'Alert: ' : 'Confirmed: '}
+            </span>
+            {toast.text}
+          </div>
+        )}
+
+        <main className="flex-1 flex items-center justify-center p-4 lg:p-8">
+          <div className="w-full max-w-4xl">
+            <AuthView
+              currentUser={null}
+              onAuthenticated={handleAuthenticated}
+              onLogout={handleLogout}
+            />
+          </div>
+        </main>
       </div>
     );
   }

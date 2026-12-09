@@ -156,9 +156,9 @@ class IndicatorSnapshot {
   final String symbol;
   final String timeframe;
   final double price;
-  final double ema20;
+  final double ema9;
+  final double ema21;
   final double ema50;
-  final double ema200;
   final double rsi14;
   final double macdLine;
   final double macdSignal;
@@ -179,9 +179,9 @@ class IndicatorSnapshot {
     required this.symbol,
     required this.timeframe,
     required this.price,
-    required this.ema20,
+    required this.ema9,
+    required this.ema21,
     required this.ema50,
-    required this.ema200,
     required this.rsi14,
     required this.macdLine,
     required this.macdSignal,
@@ -203,9 +203,9 @@ class IndicatorSnapshot {
         symbol: j['symbol'] as String,
         timeframe: (j['timeframe'] as String?) ?? '15M',
         price: (j['price'] as num).toDouble(),
-        ema20: (j['ema20'] as num).toDouble(),
-        ema50: (j['ema50'] as num).toDouble(),
-        ema200: (j['ema200'] as num).toDouble(),
+        ema9: ((j['ema9'] ?? j['ema20'] ?? j['price']) as num).toDouble(),
+        ema21: ((j['ema21'] ?? j['ema50'] ?? j['price']) as num).toDouble(),
+        ema50: ((j['ema50'] ?? j['ema200'] ?? j['price']) as num).toDouble(),
         rsi14: (j['rsi14'] as num).toDouble(),
         macdLine: (j['macdLine'] as num).toDouble(),
         macdSignal: (j['macdSignal'] as num).toDouble(),

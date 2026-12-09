@@ -144,9 +144,9 @@ IndicatorSnapshot evaluateAISignal(
 }) {
   final spec = kSymbolSpecs[symbol]!;
   final closes = candles.map((c) => c.close).toList();
-  final ema20Arr = computeEMA(closes, 20);
+  final ema9Arr = computeEMA(closes, 9);
+  final ema21Arr = computeEMA(closes, 21);
   final ema50Arr = computeEMA(closes, 50);
-  final ema200Arr = computeEMA(closes, 200);
   final rsiArr = computeRSI(closes, 14);
   final macd = computeMACD(closes);
   final atrArr = computeATR(candles, 14);
@@ -155,9 +155,11 @@ IndicatorSnapshot evaluateAISignal(
   final idx = candles.length - 1;
   final price = closes[idx];
   final prevPrice = closes[max(0, idx - 1)];
-  final ema20 = ema20Arr[idx] ?? price;
+  final ema9 = ema9Arr[idx] ?? price;
+  final ema21 = ema21Arr[idx] ?? price;
   final ema50 = ema50Arr[idx] ?? price;
-  final ema200 = ema200Arr[idx] ?? price;
+  final prevEma9 = ema9Arr[max(0, idx - 1)] ?? ema9;
+  final prevEma21 = ema21Arr[max(0, idx - 1)] ?? ema21;
   final rsi14 = rsiArr[idx] ?? 50.0;
   final macdLine = macd.macdLine[idx] ?? 0.0;
   final macdSignal = macd.signalLine[idx] ?? 0.0;
@@ -170,37 +172,47 @@ IndicatorSnapshot evaluateAISignal(
   final buyReasons = <String>[];
   final sellReasons = <String>[];
 
-  if (ema20 > ema50 && price > ema200) {
-    buyScore += 25;
-    buyReasons.add('EMA 20 > EMA 50 above EMA 200 bullish regime');
-  } else if (ema20 < ema50 && price < ema200) {
-    sellScore += 25;
-    sellReasons.add('EMA 20 < EMA 50 below EMA 200 bearish regime');
+  if (ema9 > ema21 && ema21 > ema50) {
+    buyScore += 30;
+    buyReasons.add('EMA 9 > EMA 21 > EMA 50 bullish trend alignment');
+  } else if (ema9 < ema21 && ema21 < ema50) {
+    sellScore += 30;
+    sellReasons.add('EMA 9 < EMA 21 < EMA 50 bearish trend alignment');
+  } else if (ema9 > ema21) {
+    buyScore += 18;
+    buyReasons.add('EMA 9 crossed above EMA 21');
+  } else if (ema9 < ema21) {
+    sellScore += 18;
+    sellReasons.add('EMA 9 crossed below EMA 21');
   }
 
-  if (price > ema20 && prevPrice <= ema20) {
-    buyScore += 18;
-    buyReasons.add('Price reclaimed EMA 20 support');
-  } else if (price < ema20 && prevPrice >= ema20) {
-    sellScore += 18;
-    sellReasons.add('Price broke beneath EMA 20 resistance');
-  } else if (price > ema20) {
+  if (prevEma9 <= prevEma21 && ema9 > ema21) {
+    buyScore += 22;
+    buyReasons.add('Fresh EMA 9 / EMA 21 bullish crossover');
+  } else if (prevEma9 >= prevEma21 && ema9 < ema21) {
+    sellScore += 22;
+    sellReasons.add('Fresh EMA 9 / EMA 21 bearish crossover');
+  } else if (price > ema9 && prevPrice <= ema9) {
+    buyScore += 16;
+    buyReasons.add('Price reclaimed EMA 9 support');
+  } else if (price < ema9 && prevPrice >= ema9) {
+    sellScore += 16;
+    sellReasons.add('Price broke beneath EMA 9 resistance');
+  } else if (price > ema9) {
     buyScore += 10;
-    buyReasons.add('Price holding above EMA 20');
   } else {
     sellScore += 10;
-    sellReasons.add('Price suppressed below EMA 20');
   }
 
-  if (rsi14 >= 44 && rsi14 <= 66) {
+  if (rsi14 >= 42 && rsi14 <= 68) {
     buyScore += 20;
-    buyReasons.add('RSI(14) at ${rsi14.toStringAsFixed(1)} healthy bullish momentum');
+    buyReasons.add('RSI(14) at ${rsi14.toStringAsFixed(1)} bullish momentum');
   } else if (rsi14 <= 34) {
     buyScore += 15;
     buyReasons.add('RSI(14) oversold bounce zone (${rsi14.toStringAsFixed(1)})');
   }
 
-  if (rsi14 <= 56 && rsi14 >= 34) {
+  if (rsi14 <= 58 && rsi14 >= 32) {
     sellScore += 20;
     sellReasons.add('RSI(14) at ${rsi14.toStringAsFixed(1)} bearish continuation');
   } else if (rsi14 >= 68) {
@@ -208,37 +220,49 @@ IndicatorSnapshot evaluateAISignal(
     sellReasons.add('RSI(14) overbought rejection zone (${rsi14.toStringAsFixed(1)})');
   }
 
-  if (macdLine > macdSignal && macdHist >= prevMacdHist) {
-    buyScore += 22;
-    buyReasons.add('MACD bullish crossover with rising histogram');
-  } else if (macdLine < macdSignal && macdHist <= prevMacdHist) {
-    sellScore += 22;
-    sellReasons.add('MACD bearish crossover with falling histogram');
+  if (macdLine > macdSignal || macdHist > prevMacdHist) {
+    buyScore += 20;
+    buyReasons.add('MACD bullish momentum rising');
+  }
+  if (macdLine < macdSignal || macdHist < prevMacdHist) {
+    sellScore += 20;
+    sellReasons.add('MACD bearish momentum falling');
+  }
+
+  final distToRes = (sr.nearestResistance - price).abs();
+  final distToSup = (price - sr.nearestSupport).abs();
+  if (distToSup < atr14 * 1.5 && distToRes > atr14 * 1.4) {
+    buyScore += 10;
+    buyReasons.add('Clean upside room to resistance');
+  }
+  if (distToRes < atr14 * 1.5 && distToSup > atr14 * 1.4) {
+    sellScore += 10;
+    sellReasons.add('Clean downside room to support');
   }
 
   final spreadDanger = spreadPoints > maxSpreadPoints;
   String signal = 'HOLD';
   int confidence = max(buyScore, sellScore);
-  List<String> reasons = ['Waiting for multi-indicator confluence (>= 65)'];
+  List<String> reasons = ['Waiting for EMA 9/21/50 + RSI + MACD confluence (>= 60)'];
 
   if (spreadDanger) {
     signal = 'HOLD';
     reasons = ['Spread filter active ($spreadPoints pts > ${maxSpreadPoints.toInt()} max)'];
-  } else if (buyScore >= 65 && buyScore >= sellScore + 15) {
+  } else if (buyScore >= 60 && buyScore >= sellScore + 12) {
     signal = 'BUY';
     confidence = min(96, buyScore);
-    reasons = buyReasons;
-  } else if (sellScore >= 65 && sellScore >= buyScore + 15) {
+    reasons = buyReasons.isNotEmpty ? buyReasons : ['EMA 9/21/50 bullish setup'];
+  } else if (sellScore >= 60 && sellScore >= buyScore + 12) {
     signal = 'SELL';
     confidence = min(96, sellScore);
-    reasons = sellReasons;
+    reasons = sellReasons.isNotEmpty ? sellReasons : ['EMA 9/21/50 bearish setup'];
   }
 
-  final slDist = max(atr14 * 1.6, spec.pipSize * 18);
-  final tpDist = slDist * 2.1;
-  final trend = (ema20 > ema50 && ema50 > ema200)
+  final slDist = max(atr14 * 1.5, spec.pipSize * 16);
+  final tpDist = slDist * 2.0;
+  final trend = (ema9 > ema21 && ema21 > ema50)
       ? 'BULLISH'
-      : (ema20 < ema50 && ema50 < ema200)
+      : (ema9 < ema21 && ema21 < ema50)
           ? 'BEARISH'
           : 'RANGING';
 
@@ -246,9 +270,9 @@ IndicatorSnapshot evaluateAISignal(
     symbol: symbol,
     timeframe: timeframe,
     price: double.parse(price.toStringAsFixed(spec.decimals)),
-    ema20: double.parse(ema20.toStringAsFixed(spec.decimals)),
+    ema9: double.parse(ema9.toStringAsFixed(spec.decimals)),
+    ema21: double.parse(ema21.toStringAsFixed(spec.decimals)),
     ema50: double.parse(ema50.toStringAsFixed(spec.decimals)),
-    ema200: double.parse(ema200.toStringAsFixed(spec.decimals)),
     rsi14: double.parse(rsi14.toStringAsFixed(2)),
     macdLine: macdLine,
     macdSignal: macdSignal,
