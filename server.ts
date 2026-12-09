@@ -282,12 +282,13 @@ async function bootstrapServer() {
   // ---------------------------------------------------------------------------
   // CHART & MARKET ROUTES
   // ---------------------------------------------------------------------------
-  app.get('/api/chart', (req, res) => {
+  app.get('/api/chart', async (req, res) => {
     const symbolRaw = String(req.query.symbol || 'XAUUSD').toUpperCase();
     const tfRaw = String(req.query.timeframe || '15M').toUpperCase();
     const symbol = (VALID_SYMBOLS.has(symbolRaw) ? symbolRaw : 'XAUUSD') as TradingSymbol;
     const timeframe = (VALID_TIMEFRAMES.has(tfRaw) ? tfRaw : '15M') as Timeframe;
 
+    await marketEngine.ensureFreshChart(symbol, timeframe);
     const candles = marketEngine.getCandles(symbol, timeframe);
     const signal = marketEngine.getSignal(symbol, timeframe);
     const tick = marketEngine.getTick(symbol);

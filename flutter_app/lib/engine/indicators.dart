@@ -153,13 +153,15 @@ IndicatorSnapshot evaluateAISignal(
   final sr = detectSupportResistance(candles);
 
   final idx = candles.length - 1;
+  final c = candles[idx];
+  final prevC = candles[max(0, idx - 1)];
   final price = closes[idx];
-  final prevPrice = closes[max(0, idx - 1)];
   final ema9 = ema9Arr[idx] ?? price;
   final ema21 = ema21Arr[idx] ?? price;
   final ema50 = ema50Arr[idx] ?? price;
   final prevEma9 = ema9Arr[max(0, idx - 1)] ?? ema9;
-  final prevEma21 = ema21Arr[max(0, idx - 1)] ?? ema21;
+  final prevEma21 = ema21Arr[max(0, idx - 3)] ?? ema21;
+  final prevEma50 = ema50Arr[max(0, idx - 5)] ?? ema50;
   final rsi14 = rsiArr[idx] ?? 50.0;
   final macdLine = macd.macdLine[idx] ?? 0.0;
   final macdSignal = macd.signalLine[idx] ?? 0.0;
@@ -167,106 +169,105 @@ IndicatorSnapshot evaluateAISignal(
   final prevMacdHist = macd.histogram[max(0, idx - 1)] ?? 0.0;
   final atr14 = atrArr[idx] ?? price * spec.volatility;
 
+  final slDist = max(atr14 * 2.8, spec.pipSize * 30);
+  final tpDist = max(atr14 * 1.05, spec.pipSize * 12);
+
+  final emaSpreadOk =
+      (ema9 - ema21).abs() > atr14 * 0.14 && (ema21 - ema50).abs() > atr14 * 0.15;
+  final bodySize = (c.close - c.open).abs();
+  final notExhausted = bodySize <= atr14 * 1.45;
+
   int buyScore = 0;
   int sellScore = 0;
   final buyReasons = <String>[];
   final sellReasons = <String>[];
 
-  if (ema9 > ema21 && ema21 > ema50) {
-    buyScore += 30;
-    buyReasons.add('EMA 9 > EMA 21 > EMA 50 bullish trend alignment');
+  if (ema9 > ema21 &&
+      ema21 > ema50 &&
+      ema50 >= prevEma50 &&
+      ema21 > prevEma21 &&
+      ema9 > prevEma9 &&
+      emaSpreadOk &&
+      notExhausted) {
+    buyScore += 35;
+    buyReasons.add('EMA 9 > EMA 21 > EMA 50 clean bullish slope alignment');
+    if (price > ema9 && c.close > c.open && c.close >= prevC.close) {
+      buyScore += 18;
+      buyReasons.add('Confirmed bullish continuation candle above EMA 9');
+    }
+    if (price - ema21 <= atr14 * 1.65) {
+      buyScore += 12;
+      buyReasons.add('Healthy non-overextended entry zone near EMA 21');
+    }
+    if (rsi14 >= 51 && rsi14 <= 65) {
+      buyScore += 18;
+      buyReasons.add('RSI(14) at ${rsi14.toStringAsFixed(1)} in bullish sweet spot (51-65)');
+    }
+    if (macdLine > macdSignal && macdHist >= prevMacdHist) {
+      buyScore += 14;
+      buyReasons.add('MACD bullish momentum rising');
+    }
+    if (sr.nearestResistance - price > tpDist * 0.5) {
+      buyScore += 8;
+      buyReasons.add('Clear upside room before resistance');
+    }
+  } else if (ema9 > ema21 && ema21 > ema50) {
+    buyScore += 45;
+  }
+
+  if (ema9 < ema21 &&
+      ema21 < ema50 &&
+      ema50 <= prevEma50 &&
+      ema21 < prevEma21 &&
+      ema9 < prevEma9 &&
+      emaSpreadOk &&
+      notExhausted) {
+    sellScore += 35;
+    sellReasons.add('EMA 9 < EMA 21 < EMA 50 clean bearish slope alignment');
+    if (price < ema9 && c.close < c.open && c.close <= prevC.close) {
+      sellScore += 18;
+      sellReasons.add('Confirmed bearish continuation candle below EMA 9');
+    }
+    if (ema21 - price <= atr14 * 1.65) {
+      sellScore += 12;
+      sellReasons.add('Healthy non-overextended entry zone near EMA 21');
+    }
+    if (rsi14 >= 35 && rsi14 <= 49) {
+      sellScore += 18;
+      sellReasons.add('RSI(14) at ${rsi14.toStringAsFixed(1)} in bearish sweet spot (35-49)');
+    }
+    if (macdLine < macdSignal && macdHist <= prevMacdHist) {
+      sellScore += 14;
+      sellReasons.add('MACD bearish momentum falling');
+    }
+    if (price - sr.nearestSupport > tpDist * 0.5) {
+      sellScore += 8;
+      sellReasons.add('Clear downside room before support');
+    }
   } else if (ema9 < ema21 && ema21 < ema50) {
-    sellScore += 30;
-    sellReasons.add('EMA 9 < EMA 21 < EMA 50 bearish trend alignment');
-  } else if (ema9 > ema21) {
-    buyScore += 18;
-    buyReasons.add('EMA 9 crossed above EMA 21');
-  } else if (ema9 < ema21) {
-    sellScore += 18;
-    sellReasons.add('EMA 9 crossed below EMA 21');
-  }
-
-  if (prevEma9 <= prevEma21 && ema9 > ema21) {
-    buyScore += 22;
-    buyReasons.add('Fresh EMA 9 / EMA 21 bullish crossover');
-  } else if (prevEma9 >= prevEma21 && ema9 < ema21) {
-    sellScore += 22;
-    sellReasons.add('Fresh EMA 9 / EMA 21 bearish crossover');
-  } else if (price > ema9 && prevPrice <= ema9) {
-    buyScore += 16;
-    buyReasons.add('Price reclaimed EMA 9 support');
-  } else if (price < ema9 && prevPrice >= ema9) {
-    sellScore += 16;
-    sellReasons.add('Price broke beneath EMA 9 resistance');
-  } else if (price > ema9) {
-    buyScore += 10;
-  } else {
-    sellScore += 10;
-  }
-
-  if (rsi14 >= 50 && rsi14 <= 70) {
-    buyScore += 20;
-    buyReasons.add('RSI(14) at ${rsi14.toStringAsFixed(1)} bullish momentum');
-  } else if (rsi14 <= 34) {
-    buyScore += 16;
-    buyReasons.add('RSI(14) oversold bounce zone (${rsi14.toStringAsFixed(1)})');
-  }
-
-  if (rsi14 < 50 && rsi14 >= 30) {
-    sellScore += 20;
-    sellReasons.add('RSI(14) at ${rsi14.toStringAsFixed(1)} bearish continuation');
-  } else if (rsi14 >= 68) {
-    sellScore += 16;
-    sellReasons.add('RSI(14) overbought rejection zone (${rsi14.toStringAsFixed(1)})');
-  }
-
-  if (macdLine > macdSignal && macdHist >= prevMacdHist) {
-    buyScore += 22;
-    buyReasons.add('MACD bullish momentum rising');
-  } else if (macdLine > macdSignal || macdHist > prevMacdHist) {
-    buyScore += 14;
-    buyReasons.add('MACD bullish bias');
-  }
-
-  if (macdLine < macdSignal && macdHist <= prevMacdHist) {
-    sellScore += 22;
-    sellReasons.add('MACD bearish momentum falling');
-  } else if (macdLine < macdSignal || macdHist < prevMacdHist) {
-    sellScore += 14;
-    sellReasons.add('MACD bearish bias');
-  }
-
-  final distToRes = (sr.nearestResistance - price).abs();
-  final distToSup = (price - sr.nearestSupport).abs();
-  if (distToSup < atr14 * 1.5 && distToRes > atr14 * 1.4) {
-    buyScore += 10;
-    buyReasons.add('Clean upside room to resistance');
-  }
-  if (distToRes < atr14 * 1.5 && distToSup > atr14 * 1.4) {
-    sellScore += 10;
-    sellReasons.add('Clean downside room to support');
+    sellScore += 45;
   }
 
   final spreadDanger = spreadPoints > maxSpreadPoints;
   String signal = 'HOLD';
-  int confidence = max(buyScore, sellScore);
-  List<String> reasons = ['Waiting for EMA 9/21/50 + RSI + MACD confluence (>= 60)'];
+  int confidence = min(98, max(buyScore, sellScore));
+  List<String> reasons = const [
+    'High-Win-Rate Filter: Waiting for A+ EMA 9/21/50 + RSI + MACD alignment (>= 85)',
+  ];
 
   if (spreadDanger) {
     signal = 'HOLD';
     reasons = ['Spread filter active ($spreadPoints pts > ${maxSpreadPoints.toInt()} max)'];
-  } else if (buyScore >= 60 && buyScore >= sellScore + 12) {
+  } else if (buyScore >= 85 && buyScore >= sellScore + 15) {
     signal = 'BUY';
-    confidence = min(96, buyScore);
-    reasons = buyReasons.isNotEmpty ? buyReasons : ['EMA 9/21/50 bullish setup'];
-  } else if (sellScore >= 60 && sellScore >= buyScore + 12) {
+    confidence = min(98, buyScore);
+    reasons = buyReasons.isNotEmpty ? buyReasons : const ['EMA 9/21/50 A+ bullish setup'];
+  } else if (sellScore >= 85 && sellScore >= buyScore + 15) {
     signal = 'SELL';
-    confidence = min(96, sellScore);
-    reasons = sellReasons.isNotEmpty ? sellReasons : ['EMA 9/21/50 bearish setup'];
+    confidence = min(98, sellScore);
+    reasons = sellReasons.isNotEmpty ? sellReasons : const ['EMA 9/21/50 A+ bearish setup'];
   }
 
-  final slDist = max(atr14 * 1.5, spec.pipSize * 16);
-  final tpDist = slDist * 2.0;
   final trend = (ema9 > ema21 && ema21 > ema50)
       ? 'BULLISH'
       : (ema9 < ema21 && ema21 < ema50)

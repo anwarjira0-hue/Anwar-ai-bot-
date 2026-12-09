@@ -24,6 +24,31 @@ export interface MarketTick {
   timestamp: number;
 }
 
+const YAHOO_SYMBOLS: Record<TradingSymbol, string> = {
+  XAUUSD: 'GC=F',
+  XAGUSD: 'SI=F',
+  BTCUSD: 'BTC-USD',
+  ETHUSD: 'ETH-USD',
+  EURUSD: 'EURUSD=X',
+  GBPUSD: 'GBPUSD=X',
+  USDJPY: 'JPY=X',
+  AUDUSD: 'AUDUSD=X',
+  USDCAD: 'CAD=X',
+  NZDUSD: 'NZDUSD=X',
+  EURJPY: 'EURJPY=X',
+  GBPJPY: 'GBPJPY=X',
+};
+
+const YAHOO_TF_PARAMS: Record<Timeframe, { interval: string; range: string }> = {
+  '1M': { interval: '1m', range: '1d' },
+  '5M': { interval: '5m', range: '5d' },
+  '15M': { interval: '15m', range: '5d' },
+  '30M': { interval: '30m', range: '1mo' },
+  '1H': { interval: '1h', range: '1mo' },
+  '4H': { interval: '1h', range: '3mo' },
+  '1D': { interval: '1d', range: '1y' },
+};
+
 class MarketAndTradingEngine {
   private candlesByKey = new Map<string, Candle[]>();
   private ticks = new Map<TradingSymbol, MarketTick>();
@@ -31,6 +56,10 @@ class MarketAndTradingEngine {
   private subscribers = new Set<(event: { type: string; data: unknown }) => void>();
   private loopTimer: NodeJS.Timeout | null = null;
   private tickCounter = 0;
+  private lastLiveSyncAt = new Map<string, number>();
+  private liveAnchorPrice = new Map<TradingSymbol, number>();
+  private lastLiveSpotAt = new Map<TradingSymbol, number>();
+  private syncingAll = false;
 
   constructor() {
     this.initializeAllMarkets();
@@ -108,10 +137,149 @@ class MarketAndTradingEngine {
 
   public start(): void {
     if (this.loopTimer) return;
+    void this.refreshAllLiveSpots();
     this.loopTimer = setInterval(() => {
       this.stepMarkets();
       this.evaluateActiveAccounts();
+      if (this.tickCounter % 6 === 0) {
+        void this.refreshAllLiveSpots();
+      }
     }, 1500);
+  }
+
+  public async ensureFreshChart(symbol: TradingSymbol, tf: Timeframe): Promise<void> {
+    const k = this.key(symbol, tf);
+    const last = this.lastLiveSyncAt.get(k) ?? 0;
+    if (Date.now() - last > 10000) {
+      await this.refreshChartFromLive(symbol, tf);
+    }
+  }
+
+  public async refreshAllLiveSpots(): Promise<void> {
+    if (this.syncingAll) return;
+    this.syncingAll = true;
+    try {
+      const symbols = Object.keys(SYMBOL_SPECS) as TradingSymbol[];
+      await Promise.allSettled(symbols.map((sym) => this.refreshChartFromLive(sym, '15M')));
+    } finally {
+      this.syncingAll = false;
+    }
+  }
+
+  public async refreshChartFromLive(symbol: TradingSymbol, tf: Timeframe): Promise<boolean> {
+    const ySym = YAHOO_SYMBOLS[symbol];
+    const params = YAHOO_TF_PARAMS[tf];
+    const spec = SYMBOL_SPECS[symbol];
+    if (!ySym || !params || !spec) return false;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4000);
+    try {
+      const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
+        ySym
+      )}?interval=${params.interval}&range=${params.range}`;
+      const res = await fetch(url, {
+        headers: { 'User-Agent': 'Mozilla/5.0' },
+        signal: controller.signal,
+      });
+      if (!res.ok) return false;
+
+      const json = (await res.json()) as {
+        chart?: {
+          result?: Array<{
+            meta?: { regularMarketPrice?: number; chartPreviousClose?: number };
+            timestamp?: number[];
+            indicators?: {
+              quote?: Array<{
+                open?: Array<number | null>;
+                high?: Array<number | null>;
+                low?: Array<number | null>;
+                close?: Array<number | null>;
+                volume?: Array<number | null>;
+              }>;
+            };
+          }>;
+        };
+      };
+
+      const result = json.chart?.result?.[0];
+      const ts = result?.timestamp;
+      const quote = result?.indicators?.quote?.[0];
+      if (!result || !ts || !quote || ts.length === 0) return false;
+
+      let parsed: Candle[] = [];
+      for (let i = 0; i < ts.length; i++) {
+        const o = quote.open?.[i];
+        const h = quote.high?.[i];
+        const l = quote.low?.[i];
+        const c = quote.close?.[i];
+        if (o == null || h == null || l == null || c == null) continue;
+        parsed.push({
+          time: ts[i],
+          open: Number(o.toFixed(spec.decimals)),
+          high: Number(h.toFixed(spec.decimals)),
+          low: Number(l.toFixed(spec.decimals)),
+          close: Number(c.toFixed(spec.decimals)),
+          volume: Math.max(10, Math.round(quote.volume?.[i] ?? 120)),
+        });
+      }
+
+      if (parsed.length < 20) return false;
+
+      if (tf === '4H') {
+        const bucketMap = new Map<number, Candle>();
+        for (const bar of parsed) {
+          const b = Math.floor(bar.time / 14400) * 14400;
+          const existing = bucketMap.get(b);
+          if (!existing) {
+            bucketMap.set(b, { ...bar, time: b });
+          } else {
+            existing.high = Number(Math.max(existing.high, bar.high).toFixed(spec.decimals));
+            existing.low = Number(Math.min(existing.low, bar.low).toFixed(spec.decimals));
+            existing.close = bar.close;
+            existing.volume += bar.volume;
+          }
+        }
+        parsed = Array.from(bucketMap.values()).sort((a, b) => a.time - b.time);
+      }
+
+      const trimmed = parsed.slice(-260);
+      const livePriceRaw = result.meta?.regularMarketPrice;
+      const livePrice =
+        typeof livePriceRaw === 'number' && Number.isFinite(livePriceRaw) && livePriceRaw > 0
+          ? Number(livePriceRaw.toFixed(spec.decimals))
+          : trimmed[trimmed.length - 1].close;
+
+      const lastCandle = trimmed[trimmed.length - 1];
+      lastCandle.close = livePrice;
+      lastCandle.high = Number(Math.max(lastCandle.high, livePrice).toFixed(spec.decimals));
+      lastCandle.low = Number(Math.min(lastCandle.low, livePrice).toFixed(spec.decimals));
+
+      this.candlesByKey.set(this.key(symbol, tf), trimmed);
+      this.lastLiveSyncAt.set(this.key(symbol, tf), Date.now());
+      this.liveAnchorPrice.set(symbol, livePrice);
+      this.lastLiveSpotAt.set(symbol, Date.now());
+
+      const prevClose = result.meta?.chartPreviousClose ?? trimmed[0].open;
+      const currentTick = this.ticks.get(symbol);
+      const spreadPts = currentTick?.spreadPoints ?? spec.baseSpreadPoints;
+      const ask = Number((livePrice + spreadPts * spec.pointSize).toFixed(spec.decimals));
+      this.ticks.set(symbol, {
+        symbol,
+        bid: livePrice,
+        ask,
+        spreadPoints: spreadPts,
+        changePct: prevClose > 0 ? Number((((livePrice - prevClose) / prevClose) * 100).toFixed(2)) : 0,
+        timestamp: Date.now(),
+      });
+
+      this.signals.set(this.key(symbol, tf), evaluateAISignal(symbol, tf, trimmed, spreadPts));
+      return true;
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   public stop(): void {
@@ -192,10 +360,12 @@ class MarketAndTradingEngine {
     for (const symbol of symbols) {
       const spec = SYMBOL_SPECS[symbol];
       const tick = this.ticks.get(symbol)!;
-      const dev = (tick.bid - spec.basePrice) / spec.basePrice;
-      const revert = -dev * 0.018;
-      const drift = Math.sin(this.tickCounter * 0.06 + symbol.charCodeAt(0)) * spec.volatility * 0.14;
-      const noise = (Math.random() - 0.5) * spec.volatility * 0.36;
+      const anchor = this.liveAnchorPrice.get(symbol) ?? spec.basePrice;
+      const hasFreshLive = Date.now() - (this.lastLiveSpotAt.get(symbol) ?? 0) < 45000;
+      const dev = (tick.bid - anchor) / anchor;
+      const revert = -dev * (hasFreshLive ? 0.25 : 0.018);
+      const drift = Math.sin(this.tickCounter * 0.06 + symbol.charCodeAt(0)) * spec.volatility * (hasFreshLive ? 0.025 : 0.14);
+      const noise = (Math.random() - 0.5) * spec.volatility * (hasFreshLive ? 0.08 : 0.36);
       const nextBid = Number(Math.max(spec.pointSize * 10, tick.bid * (1 + revert + drift + noise)).toFixed(spec.decimals));
       const spreadJitter = Math.max(4, Math.min(Math.max(12, spec.baseSpreadPoints + 6), Math.round(spec.baseSpreadPoints + (Math.random() - 0.45) * spec.baseSpreadPoints * 0.35)));
       const nextAsk = Number((nextBid + spreadJitter * spec.pointSize).toFixed(spec.decimals));
@@ -551,8 +721,13 @@ class MarketAndTradingEngine {
           highWater = mark;
         }
 
-        // Break-even management
-        if (settings.break_even_enabled && !breakEvenApplied && pips >= settings.break_even_trigger_pips) {
+        // Smart early Break-Even management (protects green moves at 38% of TP distance or configured trigger)
+        const posTpPips = Math.abs(pos.tp_price - pos.entry_price) / spec.pipSize;
+        const effectiveBeTrigger = Math.max(
+          4,
+          Math.min(settings.break_even_trigger_pips, posTpPips * 0.38)
+        );
+        if (settings.break_even_enabled && !breakEvenApplied && pips >= effectiveBeTrigger) {
           const buffer = spec.pipSize * 2;
           newSl = Number(
             (pos.side === 'BUY' ? pos.entry_price + buffer : pos.entry_price - buffer).toFixed(
@@ -632,9 +807,9 @@ class MarketAndTradingEngine {
         !settings.emergency_stop_active
       ) {
         const bestBySymbol = new Map<TradingSymbol, IndicatorSnapshot>();
-        for (const tf of ['15M', '5M', '30M'] as Timeframe[]) {
+        for (const tf of ['15M', '5M', '30M', '1H'] as Timeframe[]) {
           for (const sig of this.getAllSignals(tf)) {
-            if (sig.signal === 'HOLD' || sig.confidence < 60 || sig.marketDanger) continue;
+            if (sig.signal === 'HOLD' || sig.confidence < 85 || sig.marketDanger) continue;
             const prev = bestBySymbol.get(sig.symbol);
             if (!prev || sig.confidence > prev.confidence) {
               bestBySymbol.set(sig.symbol, sig);

@@ -1,4 +1,16 @@
-export type TradingSymbol = 'XAUUSD' | 'BTCUSD' | 'EURUSD' | 'GBPUSD' | 'USDJPY' | 'AUDUSD';
+export type TradingSymbol =
+  | 'XAUUSD'
+  | 'XAGUSD'
+  | 'BTCUSD'
+  | 'ETHUSD'
+  | 'EURUSD'
+  | 'GBPUSD'
+  | 'USDJPY'
+  | 'AUDUSD'
+  | 'USDCAD'
+  | 'NZDUSD'
+  | 'EURJPY'
+  | 'GBPJPY';
 export type Timeframe = '1M' | '5M' | '15M' | '30M' | '1H' | '4H' | '1D';
 
 export interface Candle {
@@ -33,8 +45,20 @@ export const SYMBOL_SPECS: Record<TradingSymbol, SymbolSpec> = {
     pointSize: 0.01,
     pipValuePerLot: 10.0,
     baseSpreadPoints: 18,
-    basePrice: 2648.50,
+    basePrice: 3772.00,
     volatility: 0.0014,
+  },
+  XAGUSD: {
+    symbol: 'XAGUSD',
+    name: 'Silver Spot / USD',
+    category: 'COMMODITY',
+    decimals: 3,
+    pipSize: 0.01,
+    pointSize: 0.001,
+    pipValuePerLot: 5.0,
+    baseSpreadPoints: 20,
+    basePrice: 45.640,
+    volatility: 0.0018,
   },
   BTCUSD: {
     symbol: 'BTCUSD',
@@ -45,8 +69,20 @@ export const SYMBOL_SPECS: Record<TradingSymbol, SymbolSpec> = {
     pointSize: 1.0,
     pipValuePerLot: 1.0,
     baseSpreadPoints: 28,
-    basePrice: 94250.0,
+    basePrice: 49780.0,
     volatility: 0.0028,
+  },
+  ETHUSD: {
+    symbol: 'ETHUSD',
+    name: 'Ethereum / USD',
+    category: 'CRYPTO',
+    decimals: 2,
+    pipSize: 1.0,
+    pointSize: 0.1,
+    pipValuePerLot: 1.0,
+    baseSpreadPoints: 22,
+    basePrice: 1485.00,
+    volatility: 0.0030,
   },
   EURUSD: {
     symbol: 'EURUSD',
@@ -57,7 +93,7 @@ export const SYMBOL_SPECS: Record<TradingSymbol, SymbolSpec> = {
     pointSize: 0.00001,
     pipValuePerLot: 10.0,
     baseSpreadPoints: 10,
-    basePrice: 1.08420,
+    basePrice: 1.08770,
     volatility: 0.00055,
   },
   GBPUSD: {
@@ -69,7 +105,7 @@ export const SYMBOL_SPECS: Record<TradingSymbol, SymbolSpec> = {
     pointSize: 0.00001,
     pipValuePerLot: 10.0,
     baseSpreadPoints: 13,
-    basePrice: 1.27180,
+    basePrice: 1.30375,
     volatility: 0.00065,
   },
   USDJPY: {
@@ -81,7 +117,7 @@ export const SYMBOL_SPECS: Record<TradingSymbol, SymbolSpec> = {
     pointSize: 0.001,
     pipValuePerLot: 6.6,
     baseSpreadPoints: 12,
-    basePrice: 151.450,
+    basePrice: 161.160,
     volatility: 0.00062,
   },
   AUDUSD: {
@@ -93,8 +129,56 @@ export const SYMBOL_SPECS: Record<TradingSymbol, SymbolSpec> = {
     pointSize: 0.00001,
     pipValuePerLot: 10.0,
     baseSpreadPoints: 12,
-    basePrice: 0.65420,
+    basePrice: 0.65746,
     volatility: 0.0006,
+  },
+  USDCAD: {
+    symbol: 'USDCAD',
+    name: 'US Dollar / CAD',
+    category: 'FOREX',
+    decimals: 5,
+    pipSize: 0.0001,
+    pointSize: 0.00001,
+    pipValuePerLot: 7.0,
+    baseSpreadPoints: 13,
+    basePrice: 1.43120,
+    volatility: 0.00058,
+  },
+  NZDUSD: {
+    symbol: 'NZDUSD',
+    name: 'NZ Dollar / USD',
+    category: 'FOREX',
+    decimals: 5,
+    pipSize: 0.0001,
+    pointSize: 0.00001,
+    pipValuePerLot: 10.0,
+    baseSpreadPoints: 14,
+    basePrice: 0.54220,
+    volatility: 0.00062,
+  },
+  EURJPY: {
+    symbol: 'EURJPY',
+    name: 'Euro / Japanese Yen',
+    category: 'FOREX',
+    decimals: 3,
+    pipSize: 0.01,
+    pointSize: 0.001,
+    pipValuePerLot: 6.5,
+    baseSpreadPoints: 15,
+    basePrice: 175.305,
+    volatility: 0.00070,
+  },
+  GBPJPY: {
+    symbol: 'GBPJPY',
+    name: 'British Pound / Yen',
+    category: 'FOREX',
+    decimals: 3,
+    pipSize: 0.01,
+    pointSize: 0.001,
+    pipValuePerLot: 6.5,
+    baseSpreadPoints: 18,
+    basePrice: 210.138,
+    volatility: 0.00080,
   },
 };
 
@@ -317,13 +401,15 @@ export function evaluateAISignal(
   const sr = detectSupportResistance(candles);
 
   const idx = candles.length - 1;
+  const c = candles[idx];
+  const prevC = candles[Math.max(0, idx - 1)];
   const price = closes[idx];
-  const prevPrice = closes[Math.max(0, idx - 1)];
   const ema9 = ema9Arr[idx] ?? price;
   const ema21 = ema21Arr[idx] ?? price;
   const ema50 = ema50Arr[idx] ?? price;
   const prevEma9 = ema9Arr[Math.max(0, idx - 1)] ?? ema9;
-  const prevEma21 = ema21Arr[Math.max(0, idx - 1)] ?? ema21;
+  const prevEma21 = ema21Arr[Math.max(0, idx - 3)] ?? ema21;
+  const prevEma50 = ema50Arr[Math.max(0, idx - 5)] ?? ema50;
   const rsi14 = rsiArr[idx] ?? 50;
   const macdLine = macd.macdLine[idx] ?? 0;
   const macdSignal = macd.signalLine[idx] ?? 0;
@@ -341,89 +427,88 @@ export function evaluateAISignal(
   const spreadTooHigh = spreadPoints > maxSpreadPoints;
   const marketDanger = highVolatilitySpike || spreadTooHigh;
 
+  const slDist = Math.max(atr14 * 2.8, spec.pipSize * 30);
+  const tpDist = Math.max(atr14 * 1.05, spec.pipSize * 12);
+
+  const emaSpreadOk =
+    Math.abs(ema9 - ema21) > atr14 * 0.14 && Math.abs(ema21 - ema50) > atr14 * 0.15;
+  const bodySize = Math.abs(c.close - c.open);
+  const notExhausted = bodySize <= atr14 * 1.45;
+
   let buyScore = 0;
   let sellScore = 0;
   const buyReasons: string[] = [];
   const sellReasons: string[] = [];
 
-  // 1. EMA 9 / EMA 21 / EMA 50 Trend Alignment
-  if (ema9 > ema21 && ema21 > ema50) {
-    buyScore += 30;
-    buyReasons.push('EMA 9 > EMA 21 > EMA 50 bullish trend alignment');
+  // 1. Strict EMA 9 / EMA 21 / EMA 50 Trend + Slope Alignment (prevents counter-trend & chop losses)
+  if (
+    ema9 > ema21 &&
+    ema21 > ema50 &&
+    ema50 >= prevEma50 &&
+    ema21 > prevEma21 &&
+    ema9 > prevEma9 &&
+    emaSpreadOk &&
+    notExhausted
+  ) {
+    buyScore += 35;
+    buyReasons.push('EMA 9 > EMA 21 > EMA 50 clean bullish slope alignment');
+    if (price > ema9 && c.close > c.open && c.close >= prevC.close) {
+      buyScore += 18;
+      buyReasons.push('Confirmed bullish continuation candle above EMA 9');
+    }
+    if (price - ema21 <= atr14 * 1.65) {
+      buyScore += 12;
+      buyReasons.push('Healthy non-overextended entry zone near EMA 21');
+    }
+    if (rsi14 >= 51 && rsi14 <= 65) {
+      buyScore += 18;
+      buyReasons.push(`RSI(14) at ${rsi14.toFixed(1)} in bullish sweet spot (51-65)`);
+    }
+    if (macdLine > macdSignal && macdHist >= prevMacdHist) {
+      buyScore += 14;
+      buyReasons.push('MACD bullish momentum rising');
+    }
+    if (sr.nearestResistance - price > tpDist * 0.5) {
+      buyScore += 8;
+      buyReasons.push('Clear upside room before resistance');
+    }
+  } else if (ema9 > ema21 && ema21 > ema50) {
+    buyScore += 45;
+  }
+
+  if (
+    ema9 < ema21 &&
+    ema21 < ema50 &&
+    ema50 <= prevEma50 &&
+    ema21 < prevEma21 &&
+    ema9 < prevEma9 &&
+    emaSpreadOk &&
+    notExhausted
+  ) {
+    sellScore += 35;
+    sellReasons.push('EMA 9 < EMA 21 < EMA 50 clean bearish slope alignment');
+    if (price < ema9 && c.close < c.open && c.close <= prevC.close) {
+      sellScore += 18;
+      sellReasons.push('Confirmed bearish continuation candle below EMA 9');
+    }
+    if (ema21 - price <= atr14 * 1.65) {
+      sellScore += 12;
+      sellReasons.push('Healthy non-overextended entry zone near EMA 21');
+    }
+    if (rsi14 >= 35 && rsi14 <= 49) {
+      sellScore += 18;
+      sellReasons.push(`RSI(14) at ${rsi14.toFixed(1)} in bearish sweet spot (35-49)`);
+    }
+    if (macdLine < macdSignal && macdHist <= prevMacdHist) {
+      sellScore += 14;
+      sellReasons.push('MACD bearish momentum falling');
+    }
+    if (price - sr.nearestSupport > tpDist * 0.5) {
+      sellScore += 8;
+      sellReasons.push('Clear downside room before support');
+    }
   } else if (ema9 < ema21 && ema21 < ema50) {
-    sellScore += 30;
-    sellReasons.push('EMA 9 < EMA 21 < EMA 50 bearish trend alignment');
-  } else if (ema9 > ema21) {
-    buyScore += 18;
-    buyReasons.push('EMA 9 crossed above EMA 21');
-  } else if (ema9 < ema21) {
-    sellScore += 18;
-    sellReasons.push('EMA 9 crossed below EMA 21');
-  }
-
-  // 2. Price Action vs EMA 9 & EMA 9/21 Crossover Impulse
-  if (prevEma9 <= prevEma21 && ema9 > ema21) {
-    buyScore += 22;
-    buyReasons.push('Fresh EMA 9 / EMA 21 bullish crossover');
-  } else if (prevEma9 >= prevEma21 && ema9 < ema21) {
-    sellScore += 22;
-    sellReasons.push('Fresh EMA 9 / EMA 21 bearish crossover');
-  } else if (price > ema9 && prevPrice <= ema9) {
-    buyScore += 16;
-    buyReasons.push('Price reclaimed EMA 9 dynamic support');
-  } else if (price < ema9 && prevPrice >= ema9) {
-    sellScore += 16;
-    sellReasons.push('Price broke below EMA 9 dynamic resistance');
-  } else if (price > ema9) {
-    buyScore += 10;
-  } else {
-    sellScore += 10;
-  }
-
-  // 3. RSI(14) Momentum Filter (directional, non-overlapping)
-  if (rsi14 >= 50 && rsi14 <= 70) {
-    buyScore += 20;
-    buyReasons.push(`RSI(14) at ${rsi14.toFixed(1)} confirms bullish momentum`);
-  } else if (rsi14 <= 34) {
-    buyScore += 16;
-    buyReasons.push(`RSI(14) oversold bounce zone (${rsi14.toFixed(1)})`);
-  }
-
-  if (rsi14 < 50 && rsi14 >= 30) {
-    sellScore += 20;
-    sellReasons.push(`RSI(14) at ${rsi14.toFixed(1)} confirms bearish continuation`);
-  } else if (rsi14 >= 68) {
-    sellScore += 16;
-    sellReasons.push(`RSI(14) overbought rejection (${rsi14.toFixed(1)})`);
-  }
-
-  // 4. MACD Momentum Confirmation
-  if (macdLine > macdSignal && macdHist >= prevMacdHist) {
-    buyScore += 22;
-    buyReasons.push('MACD bullish momentum rising');
-  } else if (macdLine > macdSignal || macdHist > prevMacdHist) {
-    buyScore += 14;
-    buyReasons.push('MACD bullish bias');
-  }
-
-  if (macdLine < macdSignal && macdHist <= prevMacdHist) {
-    sellScore += 22;
-    sellReasons.push('MACD bearish momentum falling');
-  } else if (macdLine < macdSignal || macdHist < prevMacdHist) {
-    sellScore += 14;
-    sellReasons.push('MACD bearish bias');
-  }
-
-  // 5. Support / Resistance Clearance
-  const distToRes = Math.abs(sr.nearestResistance - price);
-  const distToSup = Math.abs(price - sr.nearestSupport);
-  if (distToSup < atr14 * 1.5 && distToRes > atr14 * 1.4) {
-    buyScore += 10;
-    buyReasons.push('Clean upside room to resistance');
-  }
-  if (distToRes < atr14 * 1.5 && distToSup > atr14 * 1.4) {
-    sellScore += 10;
-    sellReasons.push('Clean downside room to support');
+    sellScore += 45;
   }
 
   const trend: 'BULLISH' | 'BEARISH' | 'RANGING' =
@@ -434,7 +519,7 @@ export function evaluateAISignal(
         : 'RANGING';
 
   let signal: 'BUY' | 'SELL' | 'HOLD' = 'HOLD';
-  let confidence = Math.max(buyScore, sellScore);
+  let confidence = Math.min(98, Math.max(buyScore, sellScore));
   let reasons: string[] = [];
 
   if (marketDanger) {
@@ -444,21 +529,18 @@ export function evaluateAISignal(
         ? `Spread filter triggered (${spreadPoints} pts > ${maxSpreadPoints} max)`
         : 'Abnormal ATR volatility spike detected — waiting for stabilization',
     ];
-  } else if (buyScore >= 60 && buyScore >= sellScore + 12) {
+  } else if (buyScore >= 85 && buyScore >= sellScore + 15) {
     signal = 'BUY';
-    confidence = Math.min(96, buyScore);
+    confidence = Math.min(98, buyScore);
     reasons = buyReasons;
-  } else if (sellScore >= 60 && sellScore >= buyScore + 12) {
+  } else if (sellScore >= 85 && sellScore >= buyScore + 15) {
     signal = 'SELL';
-    confidence = Math.min(96, sellScore);
+    confidence = Math.min(98, sellScore);
     reasons = sellReasons;
   } else {
     signal = 'HOLD';
-    reasons = ['Waiting for EMA 9/21/50 + RSI + MACD confluence (>= 60 score)'];
+    reasons = ['High-Win-Rate Filter: Waiting for A+ EMA 9/21/50 + RSI + MACD alignment (>= 85 score)'];
   }
-
-  const slDist = Math.max(atr14 * 1.5, spec.pipSize * 16);
-  const tpDist = slDist * 2.0;
 
   const entryPrice = Number(price.toFixed(spec.decimals));
   const slPrice = Number(

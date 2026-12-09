@@ -127,7 +127,9 @@ export function runHistoricalBacktest(params: BacktestParams): BacktestReport {
       if (openPos.side === 'BUY') {
         if (c.high > openPos.highWater) openPos.highWater = c.high;
         const pipsGain = (c.high - openPos.entry) / spec.pipSize;
-        if (params.breakEvenEnabled && !openPos.beApplied && pipsGain >= params.breakEvenTriggerPips) {
+        const posTpPips = Math.abs(openPos.tp - openPos.entry) / spec.pipSize;
+        const beTrig = Math.max(4, Math.min(params.breakEvenTriggerPips, posTpPips * 0.38));
+        if (params.breakEvenEnabled && !openPos.beApplied && pipsGain >= beTrig) {
           openPos.sl = Math.max(openPos.sl, openPos.entry + spec.pipSize * 2);
           openPos.beApplied = true;
         }
@@ -147,7 +149,9 @@ export function runHistoricalBacktest(params: BacktestParams): BacktestReport {
       } else {
         if (c.low < openPos.highWater) openPos.highWater = c.low;
         const pipsGain = (openPos.entry - c.low) / spec.pipSize;
-        if (params.breakEvenEnabled && !openPos.beApplied && pipsGain >= params.breakEvenTriggerPips) {
+        const posTpPips = Math.abs(openPos.entry - openPos.tp) / spec.pipSize;
+        const beTrig = Math.max(4, Math.min(params.breakEvenTriggerPips, posTpPips * 0.38));
+        if (params.breakEvenEnabled && !openPos.beApplied && pipsGain >= beTrig) {
           openPos.sl = Math.min(openPos.sl, openPos.entry - spec.pipSize * 2);
           openPos.beApplied = true;
         }
@@ -201,13 +205,15 @@ export function runHistoricalBacktest(params: BacktestParams): BacktestReport {
 
     const windowCandles = candles.slice(i - warmupBars, i + 1);
     const snap = evaluateAISignal(params.symbol, params.timeframe, windowCandles, spec.baseSpreadPoints);
-    if (snap.signal !== 'HOLD' && snap.confidence >= 60 && !snap.marketDanger) {
+    if (snap.signal !== 'HOLD' && snap.confidence >= 85 && !snap.marketDanger) {
       const riskUsd = Math.max(5, balance * (params.riskPercent / 100));
       const lot = Math.max(0.01, Math.min(20, Number((riskUsd / (params.slPips * spec.pipValuePerLot)).toFixed(2))));
       const spreadCost = spec.baseSpreadPoints * spec.pointSize;
       const entry = snap.signal === 'BUY' ? c.close + spreadCost : c.close;
-      const sl = snap.signal === 'BUY' ? entry - params.slPips * spec.pipSize : entry + params.slPips * spec.pipSize;
-      const tp = snap.signal === 'BUY' ? entry + params.tpPips * spec.pipSize : entry - params.tpPips * spec.pipSize;
+      const slDist = Math.abs(snap.price - snap.slPrice);
+      const tpDist = Math.abs(snap.tpPrice - snap.price);
+      const sl = snap.signal === 'BUY' ? entry - slDist : entry + slDist;
+      const tp = snap.signal === 'BUY' ? entry + tpDist : entry - tpDist;
 
       openPos = {
         side: snap.signal,

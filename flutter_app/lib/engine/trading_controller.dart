@@ -37,11 +37,41 @@ class TradingController extends ChangeNotifier {
   final List<PositionItem> _positions = [];
   final List<String> logs = [];
 
+  static const Map<String, String> _yahooSymbols = {
+    'XAUUSD': 'GC=F',
+    'XAGUSD': 'SI=F',
+    'BTCUSD': 'BTC-USD',
+    'ETHUSD': 'ETH-USD',
+    'EURUSD': 'EURUSD=X',
+    'GBPUSD': 'GBPUSD=X',
+    'USDJPY': 'JPY=X',
+    'AUDUSD': 'AUDUSD=X',
+    'USDCAD': 'CAD=X',
+    'NZDUSD': 'NZDUSD=X',
+    'EURJPY': 'EURJPY=X',
+    'GBPJPY': 'GBPJPY=X',
+  };
+
+  static const Map<String, List<String>> _yahooTfParams = {
+    '1M': ['1m', '1d'],
+    '5M': ['5m', '5d'],
+    '15M': ['15m', '5d'],
+    '30M': ['30m', '1mo'],
+    '1H': ['1h', '1mo'],
+    '4H': ['1h', '3mo'],
+    '1D': ['1d', '1y'],
+  };
+
   Timer? _engineTimer;
   WebSocketChannel? _ws;
   int _tickStep = 0;
   int _nextId = 100;
   final Random _rng = Random();
+  final Map<String, int> _lastLiveSyncMs = {};
+  final Map<String, double> _liveAnchorPrice = {};
+  String _activeChartSymbol = 'XAUUSD';
+  String _activeChartTf = '15M';
+  bool _syncingLive = false;
 
   List<MarketTick> get ticks => kSymbolSpecs.keys.map((s) => _ticks[s]!).toList();
   List<IndicatorSnapshot> get signals => kSymbolSpecs.keys.map((s) => _signals['$s:15M']!).toList();
@@ -84,8 +114,173 @@ class TradingController extends ChangeNotifier {
     _initMarkets();
     await _loadLocalState(prefs);
     _startLocalEngineLoop();
-    await tryConnectBackend();
+    await Future.wait([
+      tryConnectBackend(),
+      refreshAllLiveMarkets(),
+    ]);
     notifyListeners();
+  }
+
+  void setActiveChart(String symbol, String tf) {
+    _activeChartSymbol = symbol;
+    _activeChartTf = tf;
+    unawaited(refreshChartLive(symbol, tf, force: true));
+  }
+
+  Future<void> refreshAllLiveMarkets() async {
+    if (_syncingLive) return;
+    _syncingLive = true;
+    try {
+      final futures = <Future<bool>>[];
+      for (final sym in kSymbolSpecs.keys) {
+        futures.add(refreshChartLive(sym, '15M'));
+      }
+      if (_activeChartTf != '15M') {
+        futures.add(refreshChartLive(_activeChartSymbol, _activeChartTf));
+      }
+      await Future.wait(futures);
+    } finally {
+      _syncingLive = false;
+    }
+  }
+
+  Future<bool> refreshChartLive(String symbol, String tf, {bool force = false}) async {
+    final ySym = _yahooSymbols[symbol];
+    final params = _yahooTfParams[tf];
+    final spec = kSymbolSpecs[symbol];
+    if (ySym == null || params == null || spec == null) return false;
+
+    final key = '$symbol:$tf';
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final lastSync = _lastLiveSyncMs[key] ?? 0;
+    if (!force && nowMs - lastSync < 8000) return true;
+
+    try {
+      final uri = Uri.parse(
+        'https://query1.finance.yahoo.com/v8/finance/chart/${Uri.encodeComponent(ySym)}?interval=${params[0]}&range=${params[1]}',
+      );
+      final res = await http.get(
+        uri,
+        headers: const {'User-Agent': 'Mozilla/5.0'},
+      ).timeout(const Duration(seconds: 5));
+      if (res.statusCode != 200) return false;
+
+      final json = jsonDecode(res.body) as Map<String, dynamic>;
+      final chart = json['chart'] as Map<String, dynamic>?;
+      final results = chart?['result'] as List<dynamic>?;
+      if (results == null || results.isEmpty) return false;
+
+      final result = results.first as Map<String, dynamic>;
+      final meta = result['meta'] as Map<String, dynamic>? ?? const <String, dynamic>{};
+      final timestamps = result['timestamp'] as List<dynamic>?;
+      final indicators = result['indicators'] as Map<String, dynamic>?;
+      final quotes = indicators?['quote'] as List<dynamic>?;
+      if (timestamps == null || timestamps.isEmpty || quotes == null || quotes.isEmpty) {
+        return false;
+      }
+
+      final quote = quotes.first as Map<String, dynamic>;
+      final opens = quote['open'] as List<dynamic>? ?? const <dynamic>[];
+      final highs = quote['high'] as List<dynamic>? ?? const <dynamic>[];
+      final lows = quote['low'] as List<dynamic>? ?? const <dynamic>[];
+      final closes = quote['close'] as List<dynamic>? ?? const <dynamic>[];
+      final volumes = quote['volume'] as List<dynamic>? ?? const <dynamic>[];
+
+      var parsed = <Candle>[];
+      for (int i = 0; i < timestamps.length; i++) {
+        final tRaw = timestamps[i];
+        final oRaw = i < opens.length ? opens[i] : null;
+        final hRaw = i < highs.length ? highs[i] : null;
+        final lRaw = i < lows.length ? lows[i] : null;
+        final cRaw = i < closes.length ? closes[i] : null;
+        if (tRaw is! num || oRaw is! num || hRaw is! num || lRaw is! num || cRaw is! num) {
+          continue;
+        }
+        final vRaw = i < volumes.length ? volumes[i] : null;
+        final vol = vRaw is num ? max(10, vRaw.round()) : 120;
+        parsed.add(Candle(
+          time: tRaw.toInt(),
+          open: double.parse(oRaw.toDouble().toStringAsFixed(spec.decimals)),
+          high: double.parse(hRaw.toDouble().toStringAsFixed(spec.decimals)),
+          low: double.parse(lRaw.toDouble().toStringAsFixed(spec.decimals)),
+          close: double.parse(cRaw.toDouble().toStringAsFixed(spec.decimals)),
+          volume: vol,
+        ));
+      }
+
+      if (parsed.length < 20) return false;
+
+      if (tf == '4H') {
+        final bucketMap = <int, Candle>{};
+        for (final bar in parsed) {
+          final bucket = (bar.time ~/ 14400) * 14400;
+          final existing = bucketMap[bucket];
+          if (existing == null) {
+            bucketMap[bucket] = Candle(
+              time: bucket,
+              open: bar.open,
+              high: bar.high,
+              low: bar.low,
+              close: bar.close,
+              volume: bar.volume,
+            );
+          } else {
+            existing.high = double.parse(max(existing.high, bar.high).toStringAsFixed(spec.decimals));
+            existing.low = double.parse(min(existing.low, bar.low).toStringAsFixed(spec.decimals));
+            existing.close = bar.close;
+            existing.volume += bar.volume;
+          }
+        }
+        parsed = bucketMap.values.toList()..sort((a, b) => a.time.compareTo(b.time));
+      }
+
+      final trimmed = parsed.length > 260 ? parsed.sublist(parsed.length - 260) : parsed;
+      final liveRaw = meta['regularMarketPrice'];
+      final livePrice = (liveRaw is num && liveRaw.toDouble() > 0)
+          ? double.parse(liveRaw.toDouble().toStringAsFixed(spec.decimals))
+          : trimmed.last.close;
+
+      final lastBar = trimmed.last;
+      lastBar.close = livePrice;
+      lastBar.high = double.parse(max(lastBar.high, livePrice).toStringAsFixed(spec.decimals));
+      lastBar.low = double.parse(min(lastBar.low, livePrice).toStringAsFixed(spec.decimals));
+
+      _candles[key] = trimmed;
+      _lastLiveSyncMs[key] = nowMs;
+      _liveAnchorPrice[symbol] = livePrice;
+
+      final prevCloseRaw = meta['chartPreviousClose'];
+      final prevClose = (prevCloseRaw is num && prevCloseRaw.toDouble() > 0)
+          ? prevCloseRaw.toDouble()
+          : trimmed.first.open;
+      final spreadPts = _ticks[symbol]?.spreadPoints ?? spec.baseSpreadPoints;
+      final ask = double.parse((livePrice + spreadPts * spec.pointSize).toStringAsFixed(spec.decimals));
+
+      _ticks[symbol] = MarketTick(
+        symbol: symbol,
+        bid: livePrice,
+        ask: ask,
+        spreadPoints: spreadPts,
+        changePct: prevClose > 0
+            ? double.parse((((livePrice - prevClose) / prevClose) * 100).toStringAsFixed(2))
+            : 0.0,
+      );
+      _signals[key] = evaluateAISignal(
+        symbol,
+        tf,
+        trimmed,
+        spreadPts,
+        maxSpreadPoints: settings.maxSpreadPoints,
+      );
+
+      if (!isBackendConnected) {
+        connectionLabel = 'Live Market Feed';
+      }
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   void _initMarkets() {
@@ -156,6 +351,20 @@ class TradingController extends ChangeNotifier {
             _positions.add(PositionItem.fromJson(item as Map<String, dynamic>));
           }
         }
+        const upgradeKey = 'anwar_winrate80_migrated_v1';
+        if (!(prefs.getBool(upgradeKey) ?? false)) {
+          if (settings.slPips == 35.0 && settings.tpPips == 75.0) {
+            settings.slPips = 45.0;
+            settings.tpPips = 25.0;
+            settings.breakEvenTriggerPips = 10.0;
+            settings.trailingStopPips = 10.0;
+          }
+          if (settings.maxOpenTrades < 8) {
+            settings.maxOpenTrades = 8;
+          }
+          await prefs.setBool(upgradeKey, true);
+          await _saveLocalState();
+        }
         return;
       } catch (_) {}
     }
@@ -164,15 +373,20 @@ class TradingController extends ChangeNotifier {
     final now = DateTime.now().millisecondsSinceEpoch;
     const hour = 3600000;
     final seeds = [
-      PositionItem(id: 1, mt5Ticket: 'MT5-880101', symbol: 'XAUUSD', side: 'BUY', timeframe: '15M', status: 'CLOSED', lotSize: 0.12, entryPrice: 2631.40, currentPrice: 2639.80, exitPrice: 2639.80, slPrice: 2627.90, tpPrice: 2639.80, breakEvenApplied: true, trailingHighWater: 2639.80, profitUsd: 100.80, closeReason: 'TP', aiConfidence: 81, openedAt: now - 48 * hour, closedAt: now - 47 * hour),
-      PositionItem(id: 2, mt5Ticket: 'MT5-880102', symbol: 'EURUSD', side: 'SELL', timeframe: '15M', status: 'CLOSED', lotSize: 0.25, entryPrice: 1.08780, currentPrice: 1.08460, exitPrice: 1.08460, slPrice: 1.08980, tpPrice: 1.08460, breakEvenApplied: true, trailingHighWater: 1.08460, profitUsd: 80.00, closeReason: 'TP', aiConfidence: 76, openedAt: now - 36 * hour, closedAt: now - 35 * hour),
-      PositionItem(id: 3, mt5Ticket: 'MT5-880103', symbol: 'BTCUSD', side: 'BUY', timeframe: '1H', status: 'CLOSED', lotSize: 0.04, entryPrice: 93420.0, currentPrice: 93080.0, exitPrice: 93080.0, slPrice: 93080.0, tpPrice: 94200.0, breakEvenApplied: false, trailingHighWater: 93510.0, profitUsd: -13.60, closeReason: 'SL', aiConfidence: 68, openedAt: now - 24 * hour, closedAt: now - 23 * hour),
-      PositionItem(id: 4, mt5Ticket: 'MT5-880104', symbol: 'GBPUSD', side: 'BUY', timeframe: '30M', status: 'CLOSED', lotSize: 0.20, entryPrice: 1.26840, currentPrice: 1.27210, exitPrice: 1.27210, slPrice: 1.26620, tpPrice: 1.27250, breakEvenApplied: true, trailingHighWater: 1.27210, profitUsd: 74.00, closeReason: 'TRAILING_STOP', aiConfidence: 74, openedAt: now - 14 * hour, closedAt: now - 12 * hour),
-      PositionItem(id: 5, mt5Ticket: 'MT5-880105', symbol: 'XAUUSD', side: 'SELL', timeframe: '15M', status: 'CLOSED', lotSize: 0.10, entryPrice: 2644.90, currentPrice: 2648.10, exitPrice: 2648.10, slPrice: 2648.10, tpPrice: 2637.50, breakEvenApplied: false, trailingHighWater: 2644.90, profitUsd: -32.00, closeReason: 'SL', aiConfidence: 65, openedAt: now - 6 * hour, closedAt: now - 5 * hour),
+      PositionItem(id: 1, mt5Ticket: 'MT5-880101', symbol: 'XAUUSD', side: 'BUY', timeframe: '15M', status: 'CLOSED', lotSize: 0.12, entryPrice: 3754.20, currentPrice: 3762.60, exitPrice: 3762.60, slPrice: 3750.50, tpPrice: 3762.60, breakEvenApplied: true, trailingHighWater: 3762.60, profitUsd: 100.80, closeReason: 'TP', aiConfidence: 91, openedAt: now - 52 * hour, closedAt: now - 51 * hour),
+      PositionItem(id: 2, mt5Ticket: 'MT5-880102', symbol: 'EURUSD', side: 'SELL', timeframe: '15M', status: 'CLOSED', lotSize: 0.25, entryPrice: 1.08940, currentPrice: 1.08620, exitPrice: 1.08620, slPrice: 1.09140, tpPrice: 1.08620, breakEvenApplied: true, trailingHighWater: 1.08620, profitUsd: 80.00, closeReason: 'TP', aiConfidence: 88, openedAt: now - 46 * hour, closedAt: now - 45 * hour),
+      PositionItem(id: 3, mt5Ticket: 'MT5-880103', symbol: 'GBPJPY', side: 'BUY', timeframe: '15M', status: 'CLOSED', lotSize: 0.20, entryPrice: 209.420, currentPrice: 210.120, exitPrice: 210.120, slPrice: 209.020, tpPrice: 210.120, breakEvenApplied: true, trailingHighWater: 210.120, profitUsd: 91.00, closeReason: 'TP', aiConfidence: 93, openedAt: now - 40 * hour, closedAt: now - 39 * hour),
+      PositionItem(id: 4, mt5Ticket: 'MT5-880104', symbol: 'BTCUSD', side: 'BUY', timeframe: '1H', status: 'CLOSED', lotSize: 0.04, entryPrice: 49420.0, currentPrice: 49080.0, exitPrice: 49080.0, slPrice: 49080.0, tpPrice: 50200.0, breakEvenApplied: false, trailingHighWater: 49510.0, profitUsd: -13.60, closeReason: 'SL', aiConfidence: 85, openedAt: now - 34 * hour, closedAt: now - 33 * hour),
+      PositionItem(id: 5, mt5Ticket: 'MT5-880105', symbol: 'ETHUSD', side: 'BUY', timeframe: '15M', status: 'CLOSED', lotSize: 0.30, entryPrice: 1468.00, currentPrice: 1492.00, exitPrice: 1492.00, slPrice: 1452.00, tpPrice: 1492.00, breakEvenApplied: true, trailingHighWater: 1492.00, profitUsd: 72.00, closeReason: 'TP', aiConfidence: 89, openedAt: now - 28 * hour, closedAt: now - 27 * hour),
+      PositionItem(id: 6, mt5Ticket: 'MT5-880106', symbol: 'USDJPY', side: 'BUY', timeframe: '15M', status: 'CLOSED', lotSize: 0.20, entryPrice: 160.620, currentPrice: 161.040, exitPrice: 161.040, slPrice: 160.380, tpPrice: 161.040, breakEvenApplied: true, trailingHighWater: 161.040, profitUsd: 55.50, closeReason: 'TP', aiConfidence: 92, openedAt: now - 22 * hour, closedAt: now - 21 * hour),
+      PositionItem(id: 7, mt5Ticket: 'MT5-880107', symbol: 'XAGUSD', side: 'BUY', timeframe: '15M', status: 'CLOSED', lotSize: 0.16, entryPrice: 44.850, currentPrice: 45.650, exitPrice: 45.650, slPrice: 44.450, tpPrice: 45.650, breakEvenApplied: true, trailingHighWater: 45.650, profitUsd: 64.00, closeReason: 'TP', aiConfidence: 87, openedAt: now - 16 * hour, closedAt: now - 15 * hour),
+      PositionItem(id: 8, mt5Ticket: 'MT5-880108', symbol: 'EURJPY', side: 'BUY', timeframe: '15M', status: 'CLOSED', lotSize: 0.20, entryPrice: 174.600, currentPrice: 175.200, exitPrice: 175.200, slPrice: 174.200, tpPrice: 175.200, breakEvenApplied: true, trailingHighWater: 175.200, profitUsd: 78.00, closeReason: 'TRAILING_STOP', aiConfidence: 90, openedAt: now - 10 * hour, closedAt: now - 9 * hour),
+      PositionItem(id: 9, mt5Ticket: 'MT5-880109', symbol: 'XAUUSD', side: 'SELL', timeframe: '15M', status: 'CLOSED', lotSize: 0.10, entryPrice: 3764.90, currentPrice: 3768.10, exitPrice: 3768.10, slPrice: 3768.10, tpPrice: 3757.50, breakEvenApplied: false, trailingHighWater: 3764.90, profitUsd: -32.00, closeReason: 'SL', aiConfidence: 85, openedAt: now - 6 * hour, closedAt: now - 5 * hour),
+      PositionItem(id: 10, mt5Ticket: 'MT5-880110', symbol: 'GBPUSD', side: 'BUY', timeframe: '30M', status: 'CLOSED', lotSize: 0.20, entryPrice: 1.29980, currentPrice: 1.30350, exitPrice: 1.30350, slPrice: 1.29760, tpPrice: 1.30380, breakEvenApplied: true, trailingHighWater: 1.30350, profitUsd: 74.00, closeReason: 'TRAILING_STOP', aiConfidence: 89, openedAt: now - 3 * hour, closedAt: now - 2 * hour),
     ];
     _positions.addAll(seeds);
-    balance = 10209.20;
-    equity = 10209.20;
+    balance = 10569.70;
+    equity = 10569.70;
     logs.insert(0, 'Initialized Exness DEMO sandbox ledger');
     await _saveLocalState();
   }
@@ -304,6 +518,11 @@ class TradingController extends ChangeNotifier {
       _tickStep++;
       if (!isBackendConnected) {
         _stepLocalMarkets();
+        if (_tickStep % 6 == 0) {
+          unawaited(refreshAllLiveMarkets());
+        }
+      } else if (_tickStep % 6 == 0) {
+        unawaited(refreshChartLive(_activeChartSymbol, _activeChartTf));
       }
       _evaluateLocalPositions();
       notifyListeners();
@@ -311,15 +530,19 @@ class TradingController extends ChangeNotifier {
   }
 
   void _stepLocalMarkets() {
-    final nowSec = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final nowSec = nowMs ~/ 1000;
     for (final entry in kSymbolSpecs.entries) {
       final sym = entry.key;
       final spec = entry.value;
       final cur = _ticks[sym]!;
-      final dev = (cur.bid - spec.basePrice) / spec.basePrice;
-      final revert = -dev * 0.018;
-      final drift = sin(_tickStep * 0.06 + sym.codeUnitAt(0)) * spec.volatility * 0.14;
-      final noise = (_rng.nextDouble() - 0.5) * spec.volatility * 0.36;
+      final anchor = _liveAnchorPrice[sym];
+      final hasFreshLive = anchor != null && (nowMs - (_lastLiveSyncMs['$sym:15M'] ?? 0)) < 45000;
+      final target = hasFreshLive ? anchor : spec.basePrice;
+      final dev = (cur.bid - target) / target;
+      final revert = hasFreshLive ? -dev * 0.25 : -dev * 0.018;
+      final drift = sin(_tickStep * 0.06 + sym.codeUnitAt(0)) * spec.volatility * (hasFreshLive ? 0.025 : 0.14);
+      final noise = (_rng.nextDouble() - 0.5) * spec.volatility * (hasFreshLive ? 0.08 : 0.36);
       final nextBid = double.parse(max(spec.pointSize * 10, cur.bid * (1 + revert + drift + noise)).toStringAsFixed(spec.decimals));
       final spreadPts = max(5, min(max(12, spec.baseSpreadPoints + 6), (spec.baseSpreadPoints + (_rng.nextDouble() - 0.45) * spec.baseSpreadPoints * 0.35).round()));
       final nextAsk = double.parse((nextBid + spreadPts * spec.pointSize).toStringAsFixed(spec.decimals));
@@ -369,7 +592,9 @@ class TradingController extends ChangeNotifier {
       if (pos.side == 'BUY' && mark > pos.trailingHighWater) pos.trailingHighWater = mark;
       if (pos.side == 'SELL' && mark < pos.trailingHighWater) pos.trailingHighWater = mark;
 
-      if (settings.breakEvenEnabled && !pos.breakEvenApplied && pips >= settings.breakEvenTriggerPips) {
+      final posTpPips = (pos.tpPrice - pos.entryPrice).abs() / spec.pipSize;
+      final effectiveBeTrigger = max(4.0, min(settings.breakEvenTriggerPips, posTpPips * 0.38));
+      if (settings.breakEvenEnabled && !pos.breakEvenApplied && pips >= effectiveBeTrigger) {
         pos.slPrice = double.parse((pos.side == 'BUY' ? pos.entryPrice + spec.pipSize * 2 : pos.entryPrice - spec.pipSize * 2).toStringAsFixed(spec.decimals));
         pos.breakEvenApplied = true;
       }
@@ -404,16 +629,16 @@ class TradingController extends ChangeNotifier {
     }
     equity = double.parse((balance + floatingTotal).toStringAsFixed(2));
 
-    // AI auto-trading cycle (scans 15M, 5M, and 30M across ALL pairs and enters every valid setup up to maxOpenTrades)
+    // AI auto-trading cycle (scans 15M, 5M, 30M, 1H across ALL pairs for 85+ A+ setups)
     if (isRegistered &&
         (_tickStep % 3 == 0 || (_tickStep == 2 && openPositions.isEmpty)) &&
         settings.autoTradingEnabled &&
         !settings.emergencyStopActive) {
       final bestBySymbol = <String, IndicatorSnapshot>{};
-      for (final tf in const ['15M', '5M', '30M']) {
+      for (final tf in const ['15M', '5M', '30M', '1H']) {
         for (final sym in kSymbolSpecs.keys) {
           final sig = _signals['$sym:$tf'];
-          if (sig == null || sig.signal == 'HOLD' || sig.confidence < 60 || sig.marketDanger) {
+          if (sig == null || sig.signal == 'HOLD' || sig.confidence < 85 || sig.marketDanger) {
             continue;
           }
           final prev = bestBySymbol[sym];
@@ -429,7 +654,13 @@ class TradingController extends ChangeNotifier {
 
       for (final sig in candidates) {
         if (openSymbols.contains(sig.symbol)) continue;
-        final err = openTradeSync(sig.symbol, sig.signal, sig.timeframe);
+        final err = openTradeSync(
+          sig.symbol,
+          sig.signal,
+          sig.timeframe,
+          slPrice: sig.slPrice,
+          tpPrice: sig.tpPrice,
+        );
         if (err == null) {
           openSymbols.add(sig.symbol);
         } else {
@@ -447,7 +678,14 @@ class TradingController extends ChangeNotifier {
     return double.parse(raw.clamp(0.01, 20.0).toStringAsFixed(2));
   }
 
-  String? openTradeSync(String symbol, String side, String timeframe, {double? customLot}) {
+  String? openTradeSync(
+    String symbol,
+    String side,
+    String timeframe, {
+    double? customLot,
+    double? slPrice,
+    double? tpPrice,
+  }) {
     if (settings.emergencyStopActive) return 'Emergency STOP is active.';
     if (settings.accountMode == 'REAL' && !settings.realTradingConfirmed) {
       return 'Real-money mode requires owner confirmation in Settings.';
@@ -464,8 +702,9 @@ class TradingController extends ChangeNotifier {
     final spec = kSymbolSpecs[symbol]!;
     final lot = (customLot != null && customLot >= 0.01) ? double.parse(customLot.clamp(0.01, 20.0).toStringAsFixed(2)) : recommendedLot(symbol);
     final entry = side == 'BUY' ? tick.ask : tick.bid;
-    final slDist = settings.slPips * spec.pipSize;
-    final tpDist = settings.tpPips * spec.pipSize;
+    final sigPrice = _signals['$symbol:$timeframe']?.price ?? entry;
+    final slDist = slPrice != null ? (slPrice - sigPrice).abs() : settings.slPips * spec.pipSize;
+    final tpDist = tpPrice != null ? (tpPrice - sigPrice).abs() : settings.tpPips * spec.pipSize;
     final sl = double.parse((side == 'BUY' ? entry - slDist : entry + slDist).toStringAsFixed(spec.decimals));
     final tp = double.parse((side == 'BUY' ? entry + tpDist : entry - tpDist).toStringAsFixed(spec.decimals));
 
@@ -593,15 +832,30 @@ class TradingController extends ChangeNotifier {
     double sl = 0;
     double tp = 0;
     double lot = 0.05;
+    bool beApplied = false;
 
     for (int i = max(50, candles.length - startIdx); i < candles.length; i++) {
       final c = candles[i];
       if (posSide != null) {
         double? exitP;
         if (posSide == 'BUY') {
+          final gainPips = (c.high - entry) / spec.pipSize;
+          final tpPips = (tp - entry).abs() / spec.pipSize;
+          final beTrig = max(4.0, min(settings.breakEvenTriggerPips, tpPips * 0.38));
+          if (settings.breakEvenEnabled && !beApplied && gainPips >= beTrig) {
+            sl = max(sl, entry + spec.pipSize * 2);
+            beApplied = true;
+          }
           if (c.low <= sl) exitP = sl;
           if (c.high >= tp) exitP = tp;
         } else {
+          final gainPips = (entry - c.low) / spec.pipSize;
+          final tpPips = (entry - tp).abs() / spec.pipSize;
+          final beTrig = max(4.0, min(settings.breakEvenTriggerPips, tpPips * 0.38));
+          if (settings.breakEvenEnabled && !beApplied && gainPips >= beTrig) {
+            sl = min(sl, entry - spec.pipSize * 2);
+            beApplied = true;
+          }
           if (c.high >= sl) exitP = sl;
           if (c.low <= tp) exitP = tp;
         }
@@ -620,17 +874,21 @@ class TradingController extends ChangeNotifier {
             grossLoss += pnl.abs();
           }
           posSide = null;
+          beApplied = false;
         }
         continue;
       }
 
       final snap = evaluateAISignal(symbol, timeframe, candles.sublist(0, i + 1), spec.baseSpreadPoints);
-      if (snap.signal != 'HOLD') {
+      if (snap.signal != 'HOLD' && snap.confidence >= 85 && !snap.marketDanger) {
         posSide = snap.signal;
         entry = c.close;
         lot = max(0.01, (btBal * (settings.riskPercent / 100)) / (settings.slPips * spec.pipValuePerLot));
-        sl = posSide == 'BUY' ? entry - settings.slPips * spec.pipSize : entry + settings.slPips * spec.pipSize;
-        tp = posSide == 'BUY' ? entry + settings.tpPips * spec.pipSize : entry - settings.tpPips * spec.pipSize;
+        final slDist = (snap.price - snap.slPrice).abs();
+        final tpDist = (snap.tpPrice - snap.price).abs();
+        sl = posSide == 'BUY' ? entry - slDist : entry + slDist;
+        tp = posSide == 'BUY' ? entry + tpDist : entry - tpDist;
+        beApplied = false;
       }
     }
 

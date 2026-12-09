@@ -25,7 +25,7 @@ bool     g_emergencyStopped = false;
 datetime g_lastPollTime     = 0;
 datetime g_lastHistorySync  = 0;
 
-string SymbolsWatched[] = {"XAUUSD", "BTCUSD", "EURUSD", "GBPUSD", "USDJPY", "AUDUSD"};
+string SymbolsWatched[] = {"XAUUSD", "XAGUSD", "BTCUSD", "ETHUSD", "EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "NZDUSD", "EURJPY", "GBPJPY"};
 
 //+------------------------------------------------------------------+
 //| Expert initialization function                                   |

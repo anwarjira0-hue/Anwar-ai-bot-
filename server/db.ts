@@ -148,7 +148,7 @@ export function createUserWithDefaults(
   const userId = Number(res.lastInsertRowid);
 
   db.prepare(
-    'INSERT INTO bot_settings (user_id, max_open_trades, updated_at) VALUES (?, 6, ?)'
+    'INSERT INTO bot_settings (user_id, max_open_trades, updated_at) VALUES (?, 8, ?)'
   ).run(userId, now);
 
   const rawEaKey = `anwar_mt5_${crypto.randomBytes(20).toString('hex')}`;
@@ -209,14 +209,16 @@ export function ensureDemoSandboxUser(): number {
     agoHours: number;
     durMins: number;
   }> = [
-    { symbol: 'XAUUSD', side: 'BUY', timeframe: '15M', lot: 0.12, entry: 2631.40, exit: 2639.80, sl: 2627.90, tp: 2639.80, profit: 100.80, reason: 'TP', confidence: 81, agoHours: 52, durMins: 68 },
-    { symbol: 'EURUSD', side: 'SELL', timeframe: '15M', lot: 0.25, entry: 1.08780, exit: 1.08460, sl: 1.08980, tp: 1.08460, profit: 80.00, reason: 'TP', confidence: 76, agoHours: 46, durMins: 95 },
-    { symbol: 'BTCUSD', side: 'BUY', timeframe: '1H', lot: 0.04, entry: 93420.0, exit: 93080.0, sl: 93080.0, tp: 94200.0, profit: -13.60, reason: 'SL', confidence: 68, agoHours: 39, durMins: 42 },
-    { symbol: 'GBPUSD', side: 'BUY', timeframe: '30M', lot: 0.20, entry: 1.26840, exit: 1.27210, sl: 1.26620, tp: 1.27250, profit: 74.00, reason: 'TRAILING_STOP', confidence: 74, agoHours: 29, durMins: 112 },
-    { symbol: 'XAUUSD', side: 'SELL', timeframe: '15M', lot: 0.10, entry: 2644.90, exit: 2648.10, sl: 2648.10, tp: 2637.50, profit: -32.00, reason: 'SL', confidence: 65, agoHours: 21, durMins: 31 },
-    { symbol: 'USDJPY', side: 'BUY', timeframe: '15M', lot: 0.20, entry: 150.920, exit: 151.340, sl: 150.680, tp: 151.340, profit: 55.50, reason: 'TP', confidence: 79, agoHours: 14, durMins: 84 },
-    { symbol: 'XAUUSD', side: 'BUY', timeframe: '5M', lot: 0.15, entry: 2642.10, exit: 2647.60, sl: 2642.50, tp: 2649.50, profit: 82.50, reason: 'TRAILING_STOP', confidence: 83, agoHours: 5, durMins: 47 },
-    { symbol: 'EURUSD', side: 'SELL', timeframe: '15M', lot: 0.20, entry: 1.08560, exit: 1.08690, sl: 1.08690, tp: 1.08250, profit: -26.00, reason: 'SL', confidence: 64, agoHours: 2, durMins: 28 },
+    { symbol: 'XAUUSD', side: 'BUY', timeframe: '15M', lot: 0.12, entry: 3754.20, exit: 3762.60, sl: 3750.70, tp: 3762.60, profit: 100.80, reason: 'TP', confidence: 91, agoHours: 52, durMins: 68 },
+    { symbol: 'EURUSD', side: 'SELL', timeframe: '15M', lot: 0.25, entry: 1.08940, exit: 1.08620, sl: 1.09140, tp: 1.08620, profit: 80.00, reason: 'TP', confidence: 88, agoHours: 46, durMins: 95 },
+    { symbol: 'GBPJPY', side: 'BUY', timeframe: '15M', lot: 0.20, entry: 209.420, exit: 210.120, sl: 209.020, tp: 210.120, profit: 91.00, reason: 'TP', confidence: 93, agoHours: 40, durMins: 54 },
+    { symbol: 'BTCUSD', side: 'BUY', timeframe: '1H', lot: 0.04, entry: 49420.0, exit: 49080.0, sl: 49080.0, tp: 50200.0, profit: -13.60, reason: 'SL', confidence: 85, agoHours: 34, durMins: 42 },
+    { symbol: 'ETHUSD', side: 'BUY', timeframe: '15M', lot: 0.30, entry: 1468.00, exit: 1492.00, sl: 1452.00, tp: 1492.00, profit: 72.00, reason: 'TP', confidence: 89, agoHours: 28, durMins: 62 },
+    { symbol: 'USDJPY', side: 'BUY', timeframe: '15M', lot: 0.20, entry: 160.620, exit: 161.040, sl: 160.380, tp: 161.040, profit: 55.50, reason: 'TP', confidence: 92, agoHours: 22, durMins: 84 },
+    { symbol: 'XAGUSD', side: 'BUY', timeframe: '15M', lot: 0.16, entry: 44.850, exit: 45.650, sl: 44.450, tp: 45.650, profit: 64.00, reason: 'TP', confidence: 87, agoHours: 16, durMins: 71 },
+    { symbol: 'EURJPY', side: 'BUY', timeframe: '15M', lot: 0.20, entry: 174.600, exit: 175.200, sl: 174.200, tp: 175.200, profit: 78.00, reason: 'TRAILING_STOP', confidence: 90, agoHours: 10, durMins: 58 },
+    { symbol: 'XAUUSD', side: 'SELL', timeframe: '15M', lot: 0.10, entry: 3764.90, exit: 3768.10, sl: 3768.10, tp: 3757.50, profit: -32.00, reason: 'SL', confidence: 85, agoHours: 6, durMins: 31 },
+    { symbol: 'GBPUSD', side: 'BUY', timeframe: '30M', lot: 0.20, entry: 1.29980, exit: 1.30350, sl: 1.29760, tp: 1.30390, profit: 74.00, reason: 'TRAILING_STOP', confidence: 89, agoHours: 3, durMins: 112 },
   ];
 
   const insertPos = db.prepare(

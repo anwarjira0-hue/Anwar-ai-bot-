@@ -258,7 +258,12 @@ class _MainTerminalShellState extends State<MainTerminalShell> {
         unselectedItemColor: Colors.grey,
         selectedFontSize: 11,
         unselectedFontSize: 10,
-        onTap: (idx) => setState(() => _tabIndex = idx),
+        onTap: (idx) {
+          setState(() => _tabIndex = idx);
+          if (idx == 1) {
+            _ctrl.setActiveChart(_chartSymbol, _chartTf);
+          }
+        },
         items: [
           BottomNavigationBarItem(icon: const Icon(Icons.dashboard), label: labels[0]),
           BottomNavigationBarItem(icon: const Icon(Icons.candlestick_chart), label: labels[1]),
@@ -551,10 +556,13 @@ class _MainTerminalShellState extends State<MainTerminalShell> {
             color: const Color(0xFF0B1120),
             margin: const EdgeInsets.only(bottom: 6),
             child: ListTile(
-              onTap: () => setState(() {
-                _chartSymbol = t.symbol;
-                _tabIndex = 1;
-              }),
+              onTap: () {
+                setState(() {
+                  _chartSymbol = t.symbol;
+                  _tabIndex = 1;
+                });
+                _ctrl.setActiveChart(t.symbol, _chartTf);
+              },
               title: Text('${t.symbol} · ${spec.name}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
               subtitle: Text('Spread ${t.spreadPoints} pts', style: const TextStyle(fontSize: 11, color: Colors.white54)),
               trailing: Column(
@@ -661,7 +669,11 @@ class _MainTerminalShellState extends State<MainTerminalShell> {
                   border: OutlineInputBorder(),
                 ),
                 items: kSymbolSpecs.keys.map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
-                onChanged: (v) => setState(() => _chartSymbol = v!),
+                onChanged: (v) {
+                  if (v == null) return;
+                  setState(() => _chartSymbol = v);
+                  _ctrl.setActiveChart(v, _chartTf);
+                },
               ),
             ),
             const SizedBox(width: 12),
@@ -687,7 +699,10 @@ class _MainTerminalShellState extends State<MainTerminalShell> {
                     selected: _chartTf == tf,
                     selectedColor: const Color(0xFFF59E0B),
                     labelStyle: TextStyle(color: _chartTf == tf ? Colors.black : Colors.white),
-                    onSelected: (_) => setState(() => _chartTf = tf),
+                    onSelected: (_) {
+                      setState(() => _chartTf = tf);
+                      _ctrl.setActiveChart(_chartSymbol, tf);
+                    },
                   ))
               .toList(),
         ),

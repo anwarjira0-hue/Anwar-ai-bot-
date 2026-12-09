@@ -4,7 +4,7 @@ import { SYMBOL_SPECS, type Timeframe, type TradingSymbol } from '../lib/indicat
 import { apiRequest } from '../services/api';
 import type { Position } from '../types/trading';
 
-const SYMBOLS: Array<'ALL' | TradingSymbol> = ['ALL', 'XAUUSD', 'BTCUSD', 'EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD'];
+const SYMBOLS: Array<'ALL' | TradingSymbol> = ['ALL', ...(Object.keys(SYMBOL_SPECS) as TradingSymbol[])];
 const TIMEFRAMES: Array<'ALL' | Timeframe> = ['ALL', '1M', '5M', '15M', '30M', '1H', '4H', '1D'];
 
 export const HistoryView: React.FC = () => {
