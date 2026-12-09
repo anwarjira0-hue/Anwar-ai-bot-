@@ -100,6 +100,8 @@ class _MainTerminalShellState extends State<MainTerminalShell> {
   String _selectedSymbol = 'XAUUSD';
   String _selectedTf = '15M';
   bool _loading = true;
+  final TextEditingController _emailCtrl = TextEditingController();
+  final TextEditingController _passCtrl = TextEditingController();
 
   @override
   void initState() {
@@ -179,6 +181,8 @@ class _MainTerminalShellState extends State<MainTerminalShell> {
   void dispose() {
     _pollTimer?.cancel();
     _ws?.sink.close();
+    _emailCtrl.dispose();
+    _passCtrl.dispose();
     super.dispose();
   }
 
@@ -403,19 +407,17 @@ class _MainTerminalShellState extends State<MainTerminalShell> {
   }
 
   Widget _buildAuthTab() {
-    final emailCtrl = TextEditingController();
-    final passCtrl = TextEditingController();
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
         children: [
-          TextField(controller: emailCtrl, decoration: const InputDecoration(labelText: 'Email Address')),
+          TextField(controller: _emailCtrl, decoration: const InputDecoration(labelText: 'Email Address')),
           const SizedBox(height: 12),
-          TextField(controller: passCtrl, obscureText: true, decoration: const InputDecoration(labelText: 'Password')),
+          TextField(controller: _passCtrl, obscureText: true, decoration: const InputDecoration(labelText: 'Password')),
           const SizedBox(height: 20),
           ElevatedButton(
             onPressed: () async {
-              final res = await ApiClient.post('/api/auth/login', {'email': emailCtrl.text, 'password': passCtrl.text});
+              final res = await ApiClient.post('/api/auth/login', {'email': _emailCtrl.text, 'password': _passCtrl.text});
               ApiClient.bearerToken = res['token'] as String?;
               await _refreshAll();
             },

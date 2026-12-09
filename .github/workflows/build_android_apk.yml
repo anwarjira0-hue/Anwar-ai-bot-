@@ -36,7 +36,14 @@ jobs:
         working-directory: flutter_app
         run: |
           if [ ! -d "android" ]; then
-            flutter create --platforms=android --org com.anwar.tradingbot .
+            flutter create --platforms=android --org com.anwar.tradingbot --project-name anwar_ai_trading_bot .
+          fi
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if [ -f "$MANIFEST" ] && ! grep -q "android.permission.INTERNET" "$MANIFEST"; then
+            sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' "$MANIFEST"
+          fi
+          if [ -f "$MANIFEST" ]; then
+            sed -i 's|android:label="[^"]*"|android:label="Anwar ai bot"|' "$MANIFEST"
           fi
 
       - name: Install Flutter dependencies
