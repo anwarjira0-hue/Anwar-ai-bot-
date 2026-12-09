@@ -358,7 +358,7 @@ class _MainTerminalShellState extends State<MainTerminalShell> {
             ),
           ),
         ),
-        Positioned.fill(
+        const Positioned.fill(
           child: IgnorePointer(
             child: DecoratedBox(
               decoration: BoxDecoration(
