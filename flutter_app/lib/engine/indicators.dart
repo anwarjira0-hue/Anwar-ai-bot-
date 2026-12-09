@@ -18,7 +18,7 @@ List<double?> computeEMA(List<double> values, int period) {
   return result;
 }
 
-List<double?> computeRSI(List<double> closes, {int period = 14}) {
+List<double?> computeRSI(List<double> closes, [int period = 14]) {
   final result = List<double?>.filled(closes.length, null);
   if (closes.length <= period) return result;
   double gains = 0;
@@ -81,7 +81,7 @@ MacdResult computeMACD(List<double> closes) {
   return MacdResult(macdLine, sigLine, hist);
 }
 
-List<double?> computeATR(List<Candle> candles, {int period = 14}) {
+List<double?> computeATR(List<Candle> candles, [int period = 14]) {
   final result = List<double?>.filled(candles.length, null);
   if (candles.length <= period) return result;
   final trs = <double>[candles[0].high - candles[0].low];
